@@ -4,6 +4,7 @@ import { Children, Fragment, isValidElement, useEffect, useRef, useState, type R
 import {
   AccessibilityInfo,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -617,10 +618,15 @@ export function AmountField(props: {
   );
 }
 
-export function Seg<V extends string>(props: { value: V; options: { value: V; label: string }[]; onChange: (v: V) => void; label: string }) {
+/** compact: a slimmer filter bar (44 dp) for list screens; forms keep the full size. */
+export function Seg<V extends string>(props: { value: V; options: { value: V; label: string }[]; onChange: (v: V) => void; label: string; compact?: boolean }) {
   const { c, type } = useTheme();
   return (
-    <View accessibilityRole="radiogroup" accessibilityLabel={props.label} style={[styles.seg, { backgroundColor: c.ground2, borderColor: c.rule }]}>
+    <View
+      accessibilityRole="radiogroup"
+      accessibilityLabel={props.label}
+      style={[styles.seg, props.compact && styles.segCompact, { backgroundColor: c.ground2, borderColor: c.rule }]}
+    >
       {props.options.map((o) => {
         const on = o.value === props.value;
         return (
@@ -632,10 +638,16 @@ export function Seg<V extends string>(props: { value: V; options: { value: V; la
             android_ripple={{ color: c.cobaltTint, borderless: false }}
             style={[
               styles.segItem,
+              props.compact && styles.segItemCompact,
               on && { backgroundColor: c.plate, borderColor: c.dark ? c.cobaltInk : c.cobalt, borderWidth: 1.5, elevation: 1, shadowColor: c.shadow },
             ]}
           >
-            <Text style={[type.label, { color: on ? c.cobaltInk : c.ink2, textAlign: 'center' }]} numberOfLines={2}>
+            <Text
+              style={[props.compact ? type.bodySmall : type.label, props.compact && { fontFamily: 'Barlow_600SemiBold' }, { color: on ? c.cobaltInk : c.ink2, textAlign: 'center' }]}
+              numberOfLines={props.compact ? 1 : 2}
+              adjustsFontSizeToFit={props.compact}
+              minimumFontScale={0.85}
+            >
               {o.label}
             </Text>
           </Pressable>
@@ -645,29 +657,53 @@ export function Seg<V extends string>(props: { value: V; options: { value: V; la
   );
 }
 
-export function Chips<V extends string>(props: { value: V | null; options: { value: V; label: string }[]; onChange: (v: V) => void; label: string }) {
+/**
+ * compact: slimmer chips. scroll: one row that scrolls sideways instead of wrapping,
+ * so a long list of groups never pushes the content down.
+ */
+export function Chips<V extends string>(props: {
+  value: V | null;
+  options: { value: V; label: string }[];
+  onChange: (v: V) => void;
+  label: string;
+  compact?: boolean;
+  scroll?: boolean;
+}) {
   const { c, type } = useTheme();
+  const items = props.options.map((o) => {
+    const on = o.value === props.value;
+    return (
+      <Pressable
+        key={o.value}
+        onPress={() => props.onChange(o.value)}
+        accessibilityRole="radio"
+        accessibilityState={{ checked: on }}
+        android_ripple={{ color: c.cobaltTint }}
+        style={[styles.chip, props.compact && styles.chipCompact, { borderColor: on ? c.cobalt : c.ruleStrong, backgroundColor: on ? c.cobalt : c.plate }]}
+      >
+        {on && !props.compact && <Icon name="check" size={18} color="#fff" />}
+        <Text style={[props.compact ? type.bodySmall : type.label, props.compact && { fontFamily: 'Barlow_600SemiBold' }, { color: on ? '#fff' : c.ink }]}>{o.label}</Text>
+      </Pressable>
+    );
+  });
+  if (props.scroll) {
+    return (
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        accessibilityRole="radiogroup"
+        accessibilityLabel={props.label}
+        style={{ marginHorizontal: -space.s4, flexGrow: 0 }}
+        contentContainerStyle={{ gap: space.s2, paddingHorizontal: space.s4 }}
+        keyboardShouldPersistTaps="handled"
+      >
+        {items}
+      </ScrollView>
+    );
+  }
   return (
     <View accessibilityRole="radiogroup" accessibilityLabel={props.label} style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.s2 }}>
-      {props.options.map((o) => {
-        const on = o.value === props.value;
-        return (
-          <Pressable
-            key={o.value}
-            onPress={() => props.onChange(o.value)}
-            accessibilityRole="radio"
-            accessibilityState={{ checked: on }}
-            android_ripple={{ color: c.cobaltTint }}
-            style={[
-              styles.chip,
-              { borderColor: on ? c.cobalt : c.ruleStrong, backgroundColor: on ? c.cobalt : c.plate },
-            ]}
-          >
-            {on && <Icon name="check" size={18} color="#fff" />}
-            <Text style={[type.label, { color: on ? '#fff' : c.ink }]}>{o.label}</Text>
-          </Pressable>
-        );
-      })}
+      {items}
     </View>
   );
 }
@@ -716,5 +752,8 @@ const styles = StyleSheet.create({
   input: { minHeight: 56, borderWidth: 2, borderRadius: radius.sm, paddingHorizontal: space.s4, paddingVertical: space.s3 },
   seg: { flexDirection: 'row', padding: 4, gap: 4, borderRadius: radius.plate, borderWidth: 1 },
   segItem: { flex: 1, minHeight: 48, borderRadius: radius.plate - 4, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4, overflow: 'hidden' },
+  segCompact: { padding: 3, gap: 3, borderRadius: 12 },
+  segItemCompact: { minHeight: 40, borderRadius: 9, paddingHorizontal: 2 },
+  chipCompact: { minHeight: 40, paddingHorizontal: space.s3, borderWidth: 1.5, borderRadius: 20 },
   chip: { minHeight: 48, borderRadius: 24, borderWidth: 2, paddingHorizontal: space.s4, flexDirection: 'row', alignItems: 'center', gap: 6, overflow: 'hidden' },
 });

@@ -8,7 +8,7 @@ const entry: Entry = {
   id: 'e1', createdAt: 1, updatedAt: 1, deletedAt: null, type: 'veresiye', amount: 123456, date: '2026-12-01',
   categoryId: 'c1', partyId: 'p1', method: null, kdvRate: 20, note: 'çivi, vida', chequeId: null,
 };
-const data: LedgerData = { entries: [entry], parties: [party], cheques: [], categories: [cat], products: [] };
+const data: LedgerData = { entries: [entry], parties: [party], cheques: [], categories: [cat], products: [], accounts: [] };
 
 describe('backup', () => {
   it('round-trips through JSON', () => {

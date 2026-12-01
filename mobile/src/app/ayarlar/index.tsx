@@ -117,7 +117,7 @@ export default function SettingsScreen() {
       </Section>
 
       <Section title="Excel">
-        <Btn label="Her şeyi Excel’e aktar" icon="file-excel-outline" variant="outline" onPress={() => void exportAllToExcel({ partyById: L.partyById, categoryById: L.categoryById, balances: L.balances })} />
+        <Btn label="Her şeyi Excel’e aktar" icon="file-excel-outline" variant="outline" onPress={() => void exportAllToExcel({ partyById: L.partyById, categoryById: L.categoryById, balances: L.balances, accountById: L.accountById })} />
         <Text style={[type.bodySmall, { color: c.ink3, paddingHorizontal: space.s1 }]}>Ürünler, müşteriler (bakiyeleriyle) ve bütün işlemler ayrı sayfalarda.</Text>
         <Btn label="Excel’den ürün ve müşteri yükle" icon="file-upload-outline" variant="outline" onPress={() => void importFromExcel()} />
         <Text style={[type.bodySmall, { color: c.ink3, paddingHorizontal: space.s1 }]}>
@@ -136,6 +136,13 @@ export default function SettingsScreen() {
             leading={<Disc icon="lock-outline" tone="cobalt" />}
             title="Şifre kilidi"
             sub={s.pinHash ? 'Açık: uygulama açılırken 4 haneli şifre sorar' : 'Kapalı'}
+            chevron
+          />
+          <Row
+            onPress={() => router.push('/ayarlar/hesaplar')}
+            leading={<Disc icon="bank-outline" tone="cobalt" />}
+            title="Banka hesapları"
+            sub={L.activeAccounts.length > 0 ? `Kendi hesabınız + ${L.activeAccounts.length} hesap` : 'İkinci banka ya da bir yakınınızın hesabı'}
             chevron
           />
           <Row

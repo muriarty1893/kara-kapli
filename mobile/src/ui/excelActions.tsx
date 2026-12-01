@@ -16,7 +16,7 @@ async function share(name: string, input: ExportInput | null) {
 }
 
 /** Everything in one workbook: products, people with balances, every transaction. */
-export function exportAllToExcel(lookups: Pick<ExportInput, 'partyById' | 'categoryById' | 'balances'>) {
+export function exportAllToExcel(lookups: Pick<ExportInput, 'partyById' | 'categoryById' | 'balances' | 'accountById'>) {
   const s = getState();
   return share(`kara-kapli-${todayISO()}.xlsx`, {
     ...lookups,

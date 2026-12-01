@@ -49,6 +49,17 @@ export interface Entry extends BaseRecord {
   chequeId: string | null;
   /** Product lines of a sale. The amount is their total. Absent for plain entries. */
   items?: SaleItem[] | null;
+  /**
+   * For card/transfer money: which extra bank account it went to (a second bank, or a
+   * relative's account). Null or absent means his own main account.
+   */
+  accountId?: string | null;
+}
+
+/** An extra bank account money can be sent to, besides his own main account. */
+export interface Account extends BaseRecord {
+  name: string;
+  note: string;
 }
 
 /** One line of a sale. Name and price are copied, so later price changes never rewrite history. */
@@ -129,4 +140,5 @@ export interface LedgerData {
   cheques: Cheque[];
   categories: Category[];
   products: Product[];
+  accounts: Account[];
 }

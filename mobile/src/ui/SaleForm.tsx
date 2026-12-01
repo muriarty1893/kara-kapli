@@ -9,6 +9,7 @@ import { cancelEntry, restoreEntry, saveEntry, useLedger } from '../lib/store';
 import type { Kurus, PayMethod, ProductUnit, SaleItem } from '../lib/types';
 import { AmountField, Banner, Btn, Chips, Field, Icon, Input, List, Plate, Row, SearchBox, Seg, Stamp, TopBar } from './components';
 import { goBack, PartyPicker, pickDate } from './EntryForm';
+import { AccountPicker } from './AccountPicker';
 import { confirmDialog, toast } from './feedback';
 import { Screen } from './shell';
 import { radius, space, trUpper, useTheme } from './theme';
@@ -129,6 +130,7 @@ export function SaleForm(props: { id?: string; partyId?: string | null }) {
   const [lines, setLines] = useState<Line[]>(() => (existing?.items ?? []).map((i) => ({ ...i, key: newKey() })));
   const [pay, setPay] = useState<Pay>(existing ? (existing.type === 'veresiye' ? 'veresiye' : 'pesin') : props.partyId ? 'veresiye' : 'pesin');
   const [method, setMethod] = useState<PayMethod>(existing?.method ?? 'nakit');
+  const [accountId, setAccountId] = useState<string | null>(existing?.accountId ?? null);
   const [partyId, setPartyId] = useState<string | null>(existing?.partyId ?? props.partyId ?? null);
   const [paidNow, setPaidNow] = useState<Kurus | null>(null);
   const initialDate = existing?.date ?? t;
@@ -212,6 +214,7 @@ export function SaleForm(props: { id?: string; partyId?: string | null }) {
       categoryId: existing?.categoryId ?? satisCat,
       partyId: pay === 'veresiye' ? partyId : null,
       method: pay === 'pesin' ? method : null,
+      accountId: pay === 'pesin' && method !== 'nakit' ? accountId : null,
       kdvRate: existing?.kdvRate ?? null,
       note: note.trim(),
       chequeId: existing?.chequeId ?? null,
@@ -298,7 +301,7 @@ export function SaleForm(props: { id?: string; partyId?: string | null }) {
       <Field label="Ürün seç">
         {L.activeProducts.length > 8 && <SearchBox value={q} onChange={setQ} placeholder="Ürün ara" />}
         {L.productGroups.length > 1 && !needle && (
-          <Chips label="Grup" value={group} onChange={setGroup} options={[{ value: ALL, label: 'Hepsi' }, ...L.productGroups.map((g) => ({ value: g, label: g }))]} />
+          <Chips label="Grup" compact scroll value={group} onChange={setGroup} options={[{ value: ALL, label: 'Hepsi' }, ...L.productGroups.map((g) => ({ value: g, label: g }))]} />
         )}
         {L.activeProducts.length === 0 ? (
           <Text style={[type.bodySmall, { color: c.ink3 }]}>Ürün listeniz boş. Tutarı aşağıya yazın ya da Ürünler sayfasından ürün ekleyin.</Text>
@@ -366,6 +369,7 @@ export function SaleForm(props: { id?: string; partyId?: string | null }) {
               { value: 'havale', label: 'Havale' },
             ]}
           />
+          {method !== 'nakit' && <AccountPicker value={accountId} onChange={setAccountId} />}
         </Field>
       ) : (
         <>

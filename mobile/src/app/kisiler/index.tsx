@@ -74,7 +74,7 @@ export default function Parties() {
       </View>
 
       <View style={{ gap: space.s3 }}>
-        <Seg
+        <Seg compact
           label="Kişi türü"
           value={kind}
           onChange={setKind}
@@ -84,7 +84,7 @@ export default function Parties() {
             { value: 'hepsi', label: 'Hepsi' },
           ]}
         />
-        <Seg
+        <Seg compact
           label="Bakiye"
           value={openOnly}
           onChange={setOpen}

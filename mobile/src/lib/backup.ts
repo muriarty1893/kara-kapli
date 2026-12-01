@@ -1,11 +1,11 @@
 import { ENTRY_META } from './ledger';
 import { formatNumber, kdvOfGross } from './money';
 import { formatDateNumeric } from './dates';
-import type { Category, Cheque, Entry, LedgerData, Party, Product } from './types';
+import type { Account, Category, Cheque, Entry, LedgerData, Party, Product } from './types';
 
 export const BACKUP_APP = 'kara-kapli';
-/** 2 added products. Version 1 files still restore, with an empty catalogue. */
-export const BACKUP_VERSION = 2;
+/** 2 added products, 3 extra bank accounts. Older files still restore, with those lists empty. */
+export const BACKUP_VERSION = 3;
 
 export interface BackupFile {
   app: typeof BACKUP_APP;
@@ -50,6 +50,7 @@ export function readBackup(raw: unknown): BackupFile {
     cheques: check<Cheque>(d.cheques, 'çek ve senetler', (r) => isKurus(r.amount) && isDate(r.dueDate)),
     categories: check<Category>(d.categories, 'kategoriler', (r) => isStr(r.name) && (r.kind === 'gelir' || r.kind === 'gider')),
     products: d.products === undefined ? [] : check<Product>(d.products, 'ürünler', (r) => isStr(r.name) && isKurus(r.price)),
+    accounts: d.accounts === undefined ? [] : check<Account>(d.accounts, 'banka hesapları', (r) => isStr(r.name)),
   };
   return {
     app: BACKUP_APP,

@@ -49,6 +49,7 @@ export interface ExportInput {
   entries?: Entry[];
   partyById: Map<string, Party>;
   categoryById: Map<string, Category>;
+  accountById?: Map<string, { name: string }>;
 }
 
 export const PRODUCT_HEADER = ['Ürün adı', 'Grup', 'Birim', 'Fiyat (₺)', 'Kod', 'Not'];
@@ -95,7 +96,9 @@ export function buildWorkbook(input: ExportInput): XLSX.WorkBook {
         Tür: ENTRY_META[e.type].verb,
         Kişi: (e.partyId && input.partyById.get(e.partyId)?.name) || '',
         Kategori: (e.categoryId && input.categoryById.get(e.categoryId)?.name) || '',
-        Ödeme: e.method ? METHOD_LABEL[e.method] : '',
+        Ödeme: e.method
+          ? `${METHOD_LABEL[e.method]}${e.accountId && input.accountById?.get(e.accountId) ? ` → ${input.accountById.get(e.accountId)!.name}` : ''}`
+          : '',
         'Tutar (₺)': lira(e.amount),
         Ürünler: (e.items ?? []).map((i) => `${formatQty(i.qty)} ${UNIT_LABEL[i.unit] ?? ''} ${i.name} (${(lira(lineTotal(i))).toLocaleString('tr-TR')} ₺)`).join(', '),
         'KDV %': e.kdvRate ?? '',

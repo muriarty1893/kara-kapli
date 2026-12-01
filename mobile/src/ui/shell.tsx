@@ -8,17 +8,16 @@ import { space, useTheme } from './theme';
 
 const NAV_H = 80;
 
-type Dest = { path: '/' | '/kisiler' | '/urunler' | '/hareketler' | '/raporlar'; label: string; icon: IconName; iconOn: IconName };
+type Dest = { path: '/' | '/kisiler' | '/urunler' | '/raporlar'; label: string; icon: IconName; iconOn: IconName };
 const DESTS: Dest[] = [
   { path: '/', label: 'Ana sayfa', icon: 'home-outline', iconOn: 'home' },
   { path: '/kisiler', label: 'Müşteriler', icon: 'account-group-outline', iconOn: 'account-group' },
   { path: '/urunler', label: 'Ürünler', icon: 'tag-multiple-outline', iconOn: 'tag-multiple' },
-  { path: '/hareketler', label: 'İşlemler', icon: 'format-list-bulleted', iconOn: 'format-list-bulleted' },
   { path: '/raporlar', label: 'Raporlar', icon: 'chart-box-outline', iconOn: 'chart-box' },
 ];
 
 /**
- * Material 3 navigation bar, five destinations, in the cobalt shell.
+ * Material 3 navigation bar, four destinations, in the cobalt shell.
  * Switching destinations replaces the screen, so the system Back from any destination returns to Ana sayfa.
  * The new page slides in from the side its tab is on.
  */

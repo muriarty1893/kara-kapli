@@ -2,8 +2,8 @@ import { useMemo, useSyncExternalStore } from 'react';
 import * as db from './db';
 import { todayISO } from './dates';
 import { newId } from './ids';
-import { isActive, kasaBalance, partyBalances, receivables } from './ledger';
-import type { Category, CategoryKind, Cheque, ChequeStatus, Entry, Kurus, LedgerData, Party, Product, Settings } from './types';
+import { accountBalances, isActive, kasaBalance, partyBalances, receivables } from './ledger';
+import type { Account, Category, CategoryKind, Cheque, ChequeStatus, Entry, Kurus, LedgerData, Party, Product, Settings } from './types';
 
 export const DEFAULT_SETTINGS: Settings = {
   businessName: '',
@@ -44,6 +44,7 @@ let state: State = {
   cheques: [],
   categories: [],
   products: [],
+  accounts: [],
   settings: DEFAULT_SETTINGS,
   today: todayISO(),
 };
@@ -91,7 +92,10 @@ export function useLedger() {
     () => [...new Set(activeProducts.map((p) => p.group.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'tr')),
     [activeProducts],
   );
+  const activeAccounts = useMemo(() => s.accounts.filter(isActive).sort((a, b) => a.createdAt - b.createdAt), [s.accounts]);
+  const accountById = useMemo(() => new Map(s.accounts.map((a) => [a.id, a])), [s.accounts]);
   const kasa = useMemo(() => kasaBalance(s.entries), [s.entries]);
+  const accountMoney = useMemo(() => accountBalances(s.entries), [s.entries]);
   const balances = useMemo(() => partyBalances(s.entries), [s.entries]);
   const owed = useMemo(() => receivables(balances, new Set(activeParties.map((p) => p.id))), [balances, activeParties]);
   const partyById = useMemo(() => new Map(s.parties.map((p) => [p.id, p])), [s.parties]);
@@ -100,7 +104,7 @@ export function useLedger() {
     () => s.entries.some((e) => e.demo) || s.parties.some((p) => p.demo) || s.cheques.some((c) => c.demo) || s.products.some((p) => p.demo),
     [s.entries, s.parties, s.cheques, s.products],
   );
-  return { ...s, activeParties, activeCategories, activeProducts, productGroups, kasa, balances, owed, partyById, categoryById, hasDemo };
+  return { ...s, activeParties, activeCategories, activeProducts, productGroups, activeAccounts, accountById, accountMoney, kasa, balances, owed, partyById, categoryById, hasDemo };
 }
 
 function stamp<T extends object>(r: T & { id?: string; createdAt?: number }): T & { id: string; createdAt: number; updatedAt: number } {
@@ -134,6 +138,7 @@ export async function init() {
     cheques: data.cheques,
     categories: cats,
     products: data.products,
+    accounts: data.accounts,
     settings: { ...DEFAULT_SETTINGS, ...(data.settings ?? {}) },
     ready: true,
     today: todayISO(),
@@ -263,6 +268,23 @@ export async function upsertMany(data: { products?: Product[]; parties?: Party[]
   set(patch);
 }
 
+export async function saveAccount(name: string, note = '', id?: string): Promise<Account> {
+  const existing = id ? state.accounts.find((a) => a.id === id) : undefined;
+  const a = stamp({ ...(existing ?? {}), name: name.trim(), note: note.trim(), deletedAt: null }) as Account;
+  set({ accounts: upsert(state.accounts, a) });
+  await db.putRecord('accounts', a);
+  return a;
+}
+
+/** Removes an account from the pickers. Its past entries keep pointing at it and still count. */
+export async function setAccountDeleted(id: string, deleted: boolean) {
+  const a = state.accounts.find((x) => x.id === id);
+  if (!a) return;
+  const next = { ...a, deletedAt: deleted ? Date.now() : null, updatedAt: Date.now() };
+  set({ accounts: upsert(state.accounts, next) });
+  await db.putRecord('accounts', next);
+}
+
 export type ChequeDraft = Omit<Cheque, 'id' | 'createdAt' | 'updatedAt' | 'deletedAt'> & Partial<Pick<Cheque, 'id' | 'createdAt'>>;
 
 export async function saveCheque(draft: ChequeDraft): Promise<Cheque> {
@@ -333,7 +355,7 @@ export async function updateSettings(patch: Partial<Settings>) {
 }
 
 export function snapshot(): LedgerData {
-  return { entries: state.entries, parties: state.parties, cheques: state.cheques, categories: state.categories, products: state.products };
+  return { entries: state.entries, parties: state.parties, cheques: state.cheques, categories: state.categories, products: state.products, accounts: state.accounts };
 }
 
 /** Replaces everything on the phone with `data`. Keeps this phone's PIN, text size and theme. */
@@ -381,6 +403,6 @@ export async function removeDemo() {
 export async function wipeEverything() {
   const categories = defaultCategories();
   const settings: Settings = { ...DEFAULT_SETTINGS, textSize: state.settings.textSize, theme: state.settings.theme };
-  await db.replaceAll({ entries: [], parties: [], cheques: [], categories, products: [] }, settings);
-  set({ entries: [], parties: [], cheques: [], categories, products: [], settings });
+  await db.replaceAll({ entries: [], parties: [], cheques: [], categories, products: [], accounts: [] }, settings);
+  set({ entries: [], parties: [], cheques: [], categories, products: [], accounts: [], settings });
 }

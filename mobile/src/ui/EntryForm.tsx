@@ -9,6 +9,7 @@ import { formatSigned, formatTL, kdvOfGross } from '../lib/money';
 import { cancelEntry, restoreEntry, saveEntry, saveParty, useLedger } from '../lib/store';
 import type { EntryType, KdvRate, Kurus, PartyKind, PayMethod } from '../lib/types';
 import { AmountField, Banner, Btn, Chips, Field, Icon, Input, List, PersonDisc, Row, SearchBox, Seg, Stamp, TopBar } from './components';
+import { AccountPicker } from './AccountPicker';
 import { confirmDialog, toast } from './feedback';
 import { Screen } from './shell';
 import { space, useTheme } from './theme';
@@ -158,6 +159,7 @@ export function EntryForm(props: { type?: string; id?: string; partyId?: string 
   const [partyId, setPartyId] = useState<string | null>(existing?.partyId ?? props.partyId ?? null);
   const [categoryId, setCategoryId] = useState<string | null>(existing?.categoryId ?? defaultCat ?? null);
   const [method, setMethod] = useState<PayMethod>(existing?.method ?? 'nakit');
+  const [accountId, setAccountId] = useState<string | null>(existing?.accountId ?? null);
   const initialDate = existing?.date ?? t;
   const [dateMode, setDateMode] = useState<DateMode>(initialDate === t ? 'bugun' : initialDate === addDays(t, -1) ? 'dun' : 'baska');
   const [date, setDate] = useState(initialDate);
@@ -199,6 +201,7 @@ export function EntryForm(props: { type?: string; id?: string; partyId?: string 
       categoryId: meta.categoryKind ? categoryId : null,
       partyId: meta.needsParty ? partyId : null,
       method: meta.touchesKasa ? method : null,
+      accountId: meta.touchesKasa && method !== 'nakit' ? accountId : null,
       kdvRate: meta.categoryKind && kdvRate > 0 ? kdvRate : null,
       note: note.trim(),
       chequeId: existing?.chequeId ?? null,
@@ -273,6 +276,10 @@ export function EntryForm(props: { type?: string; id?: string; partyId?: string 
             }
           />
         </Field>
+      )}
+
+      {meta.touchesKasa && method !== 'nakit' && (
+        <AccountPicker value={accountId} onChange={setAccountId} label={type === 'tahsilat' ? 'Para hangi hesaba geldi?' : type === 'devir' ? 'Hangi hesapta?' : undefined} />
       )}
 
       <Field label="Tarih" hint={dateMode !== 'baska' ? formatDate(effectiveDate) : null}>

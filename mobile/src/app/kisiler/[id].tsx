@@ -46,7 +46,7 @@ export default function PartyDetail() {
   const wa = waNumber(p.phone);
   const business = L.settings.businessName || 'dükkânımız';
   const reminder = `Merhaba ${p.name}, ${business} olarak hatırlatmak isteriz: hesabınızda ${formatTL(b)} bakiye bulunuyor. Uygun olduğunuzda ödemenizi rica ederiz. İyi günler dileriz.`;
-  const lookups = { partyById: L.partyById, categoryById: L.categoryById, today: L.today };
+  const lookups = { partyById: L.partyById, categoryById: L.categoryById, accountById: L.accountById, today: L.today };
   const toneColor = s.tone === 'alacak' ? c.green : s.tone === 'borc' ? c.red : c.ink3;
 
   return (

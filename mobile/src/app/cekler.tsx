@@ -24,11 +24,11 @@ export default function Cheques() {
     .slice()
     .sort((a, b) => (show === 'bekleyen' ? a.dueDate.localeCompare(b.dueDate) : b.dueDate.localeCompare(a.dueDate)));
   const late = waiting.filter((q) => dueLevel(q.dueDate, L.today) === 'gecti');
-  const lookups = { partyById: L.partyById, categoryById: L.categoryById, today: L.today };
+  const lookups = { partyById: L.partyById, categoryById: L.categoryById, accountById: L.accountById, today: L.today };
 
   return (
     <Screen header={<TopBar title="Çek ve senet" back />} fab={<Fab label="Çek / senet ekle" icon="plus" aboveNav={false} onPress={() => router.push('/cek/yeni')} />}>
-      <Seg
+      <Seg compact
         label="Yön"
         value={dir}
         onChange={setDir}
@@ -51,7 +51,7 @@ export default function Cheques() {
           <Text style={[type.bodySmall, { color: c.ink3 }]}>{late.length ? formatTL(late.reduce((s, q) => s + q.amount, 0)) : 'Geciken yok'}</Text>
         </Plate>
       </View>
-      <Seg
+      <Seg compact
         label="Göster"
         value={show}
         onChange={setShow}

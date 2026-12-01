@@ -1,3 +1,4 @@
+import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { addDays, formatDate, MONTHS, MONTHS_SHORT, monthRange, weekRange, WEEKDAYS, fromISO } from '../lib/dates';
@@ -7,11 +8,14 @@ import { formatTL } from '../lib/money';
 import { useLedger } from '../lib/store';
 import { Btn, Empty, IconBtn, List, Plate, Row, Section, Seg, TopBar } from '../ui/components';
 import { exportEntriesToExcel } from '../ui/excelActions';
-import { Screen } from '../ui/shell';
+import { History } from '../ui/History';
+import { Fab, Screen } from '../ui/shell';
 import { space, trUpper, useTheme } from '../ui/theme';
 
-type Mode = 'gun' | 'hafta' | 'ay' | 'yil';
+type Mode = 'gun' | 'hafta' | 'ay' | 'yil' | 'tumu';
+type View_ = 'ozet' | 'islemler';
 let lastMode: Mode = 'ay';
+let lastView: View_ = 'ozet';
 
 /** The shop's enamel price board: label on the left, figure on the right, a rule above the total. */
 function Board(props: { rows: { label: string; value: string; color?: string }[]; total: { label: string; value: string; color?: string } }) {
@@ -58,6 +62,10 @@ function Bars(props: { slices: CategorySlice[]; total: number; color: string }) 
 export default function Reports() {
   const L = useLedger();
   const { c, type } = useTheme();
+  const { gorunum } = useLocalSearchParams<{ gorunum?: string }>();
+  const [view, setViewState] = useState<View_>(gorunum === 'islemler' ? 'islemler' : gorunum === 'ozet' ? 'ozet' : lastView);
+  const setView = (v: View_) => setViewState((lastView = v));
+  const [searching, setSearching] = useState(false);
   const [ty, tm] = L.today.split('-').map(Number);
   const [mode, setModeState] = useState<Mode>(lastMode);
   const setMode = (m: Mode) => setModeState((lastMode = m));
@@ -66,7 +74,15 @@ export default function Reports() {
   const [day, setDay] = useState(L.today);
   const isMonth = mode === 'ay';
   const [from, to] =
-    mode === 'gun' ? [day, day] : mode === 'hafta' ? weekRange(day) : isMonth ? monthRange(cur.y, cur.m) : [`${cur.y}-01-01`, `${cur.y}-12-31`];
+    mode === 'tumu'
+      ? ['0000-01-01', '9999-12-31']
+      : mode === 'gun'
+        ? [day, day]
+        : mode === 'hafta'
+          ? weekRange(day)
+          : isMonth
+            ? monthRange(cur.y, cur.m)
+            : [`${cur.y}-01-01`, `${cur.y}-12-31`];
   const totals = periodTotals(L.entries, from, to);
   const sales = salesBreakdown(L.entries, from, to);
   const best = topProducts(L.entries, from, to, 8);
@@ -77,7 +93,9 @@ export default function Reports() {
   const series = yearSeries(L.entries, cur.y);
   const yearMax = Math.max(1, ...series.flatMap((p) => [p.income, p.expense]));
   const label =
-    mode === 'gun'
+    mode === 'tumu'
+      ? 'Bütün kayıtlar'
+      : mode === 'gun'
       ? day === L.today
         ? 'Bugün'
         : `${WEEKDAYS[fromISO(day).getDay()]} ${formatDate(day)}`
@@ -101,34 +119,67 @@ export default function Reports() {
   const exportXlsx = () =>
     exportEntriesToExcel(`kara-kapli-${from}${from !== to ? `_${to}` : ''}.xlsx`, {
       entries: L.entries.filter((e) => e.date >= from && e.date <= to),
+      accountById: L.accountById,
       partyById: L.partyById,
       categoryById: L.categoryById,
     });
 
   return (
-    <Screen header={<TopBar title="Raporlar" />} nav="/raporlar">
-      <Seg
-        label="Rapor türü"
-        value={mode}
-        onChange={setMode}
-        options={[
-          { value: 'gun', label: 'Gün' },
-          { value: 'hafta', label: 'Hafta' },
-          { value: 'ay', label: 'Ay' },
-          { value: 'yil', label: 'Yıl' },
-        ]}
-      />
-      <View style={styles.stepper}>
-        <IconBtn icon="chevron-left" label={`Önceki ${unitWord}`} color={c.ink} rippleLight onPress={() => step(-1)} />
-        <Text style={[type.title, { color: c.ink, flex: 1, textAlign: 'center' }]} accessibilityLiveRegion="polite" numberOfLines={2} adjustsFontSizeToFit>
-          {trUpper(label)}
-        </Text>
-        <View style={{ opacity: atPresent ? 0.3 : 1 }} pointerEvents={atPresent ? 'none' : 'auto'}>
-          <IconBtn icon="chevron-right" label={`Sonraki ${unitWord}`} color={c.ink} rippleLight onPress={() => step(1)} />
-        </View>
+    <Screen
+      header={
+        <TopBar
+          title="Raporlar ve işlemler"
+          right={
+            view === 'islemler' ? (
+              <IconBtn icon={searching ? 'close' : 'magnify'} label={searching ? 'Aramayı kapat' : 'İşlemlerde ara'} color={c.onCobalt} onPress={() => setSearching(!searching)} />
+            ) : undefined
+          }
+        />
+      }
+      nav="/raporlar"
+      fab={view === 'islemler' ? <Fab label="Kayıt ekle" icon="plus" onPress={() => router.push('/ekle')} /> : undefined}
+    >
+      {/* One compact filter block: what to see, which period, and the period itself. */}
+      <View style={{ gap: space.s2 }}>
+        <Seg
+          label="Görünüm"
+          compact
+          value={view}
+          onChange={setView}
+          options={[
+            { value: 'ozet', label: 'Özet' },
+            { value: 'islemler', label: 'İşlemler' },
+          ]}
+        />
+        <Seg
+          label="Dönem"
+          compact
+          value={mode}
+          onChange={setMode}
+          options={[
+            { value: 'gun', label: 'Gün' },
+            { value: 'hafta', label: 'Hafta' },
+            { value: 'ay', label: 'Ay' },
+            { value: 'yil', label: 'Yıl' },
+            { value: 'tumu', label: 'Tümü' },
+          ]}
+        />
+        {mode !== 'tumu' && (
+          <View style={styles.stepper}>
+            <IconBtn icon="chevron-left" label={`Önceki ${unitWord}`} color={c.ink} rippleLight onPress={() => step(-1)} />
+            <Text style={[type.titleMedium, { color: c.ink, flex: 1, textAlign: 'center' }]} accessibilityLiveRegion="polite" numberOfLines={1} adjustsFontSizeToFit>
+              {trUpper(label)}
+            </Text>
+            <View style={{ opacity: atPresent ? 0.3 : 1 }} pointerEvents={atPresent ? 'none' : 'auto'}>
+              <IconBtn icon="chevron-right" label={`Sonraki ${unitWord}`} color={c.ink} rippleLight onPress={() => step(1)} />
+            </View>
+          </View>
+        )}
       </View>
 
-      {totals.count === 0 ? (
+      {view === 'islemler' ? (
+        <History from={from} to={to} searching={searching} />
+      ) : totals.count === 0 ? (
         <Empty title={`${label} için kayıt yok`} body="Oklarla başka bir döneme bakın." />
       ) : (
         <>
@@ -257,6 +308,6 @@ const styles = StyleSheet.create({
   boardRow: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: space.s3 },
   track: { height: 12, borderRadius: 6, overflow: 'hidden' },
   fill: { height: '100%', borderRadius: 6 },
-  stepper: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: -space.s2 },
+  stepper: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44 },
   month: { flexDirection: 'row', alignItems: 'center', gap: space.s3, paddingVertical: space.s3, paddingHorizontal: space.s4, minHeight: 56 },
 });

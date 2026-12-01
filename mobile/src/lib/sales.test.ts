@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { makeBackup, readBackup } from './backup';
-import { bumpPrice, itemsTotal, kasaBalance, partyBalances, periodTotals, priceStep, salesBreakdown, topProducts } from './ledger';
+import { accountBalances, bumpPrice, itemsTotal, kasaBalance, partyBalances, periodTotals, priceStep, salesBreakdown, topProducts } from './ledger';
 import type { Entry } from './types';
 
 const e = (over: Partial<Entry>): Entry => ({
@@ -52,8 +52,22 @@ describe('price bumps', () => {
 
 describe('old backups', () => {
   it('restore with an empty catalogue', () => {
-    const v1 = JSON.parse(JSON.stringify({ ...makeBackup({ entries: [], parties: [], cheques: [], categories: [], products: [] }, ''), version: 1 }));
+    const v1 = JSON.parse(JSON.stringify({ ...makeBackup({ entries: [], parties: [], cheques: [], categories: [], products: [], accounts: [] }, ''), version: 1 }));
     delete v1.data.products;
     expect(readBackup(v1).data.products).toEqual([]);
+  });
+});
+
+describe('extra bank accounts', () => {
+  it('collect card/transfer money sent to them; the rest stays in his own account', () => {
+    const list = [
+      e({ type: 'tahsilat', amount: 50000, method: 'havale', partyId: 'a', accountId: 'kardes' }),
+      e({ type: 'gelir', amount: 20000, method: 'kart' }),
+      e({ type: 'gider', amount: 5000, method: 'havale', accountId: 'kardes' }),
+      e({ type: 'gelir', amount: 9999, method: 'nakit', accountId: 'kardes' }),
+      e({ type: 'tahsilat', amount: 7000, method: 'havale', accountId: 'kardes', deletedAt: 3 }),
+    ];
+    expect(accountBalances(list).get('kardes')).toBe(45000);
+    expect(kasaBalance(list).banka).toBe(65000);
   });
 });

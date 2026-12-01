@@ -13,6 +13,8 @@ export interface Lookups {
   partyById: Map<string, Party>;
   categoryById: Map<string, Category>;
   today: string;
+  /** Extra bank accounts, to name where card/transfer money went. */
+  accountById?: Map<string, { name: string }>;
 }
 
 export function entryTitle(e: Entry, l: Lookups): string {
@@ -37,7 +39,7 @@ export function entrySub(e: Entry, l: Lookups, withDate = false): string {
     const names = e.items.map((i) => (i.qty === 1 ? i.name : `${formatQty(i.qty)} ${i.name}`));
     bits.push(names.length > 2 ? `${names.slice(0, 2).join(', ')} +${names.length - 2}` : names.join(', '));
   }
-  if (e.method) bits.push(METHOD[e.method]);
+  if (e.method) bits.push(e.accountId && l.accountById?.get(e.accountId) ? `${METHOD[e.method]} → ${l.accountById.get(e.accountId)!.name}` : METHOD[e.method]);
   if (e.kdvRate) bits.push(`KDV %${e.kdvRate}`);
   if (e.note) bits.push(e.note);
   return bits.filter(Boolean).join(' · ');

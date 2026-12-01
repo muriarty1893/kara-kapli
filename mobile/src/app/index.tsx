@@ -33,8 +33,13 @@ export default function Home() {
   const activeCount = L.entries.filter((e) => e.deletedAt === null).length;
   const daysSinceBackup = s.lastBackupAt ? Math.floor((Date.now() - s.lastBackupAt) / DAY) : null;
   const needsBackup = activeCount >= 10 && !L.hasDemo && (daysSinceBackup === null || daysSinceBackup >= 7);
-  const lookups = { partyById: L.partyById, categoryById: L.categoryById, today: t };
+  const lookups = { partyById: L.partyById, categoryById: L.categoryById, accountById: L.accountById, today: t };
   const todaySales = salesBreakdown(L.entries, t, t);
+  // Extra bank accounts with money in them (or still listed); the rest of "banka" is his own account.
+  const extraAccounts: [string, string, number][] = [...L.accountById.values()]
+    .map((a): [string, string, number] => [a.id, a.name, L.accountMoney.get(a.id) ?? 0])
+    .filter(([id, , v]) => v !== 0 || L.accountById.get(id)?.deletedAt === null);
+  const ownBank = k.banka - extraAccounts.reduce((sum, [, , v]) => sum + v, 0);
   const topDebtors = useMemo(
     () =>
       L.activeParties
@@ -140,7 +145,7 @@ export default function Home() {
         <Btn variant="outline" icon="dots-horizontal" label="Diğer" style={{ flex: 1 }} onPress={() => router.push('/ekle')} />
       </View>
 
-      <Pressable onPress={() => router.push('/hareketler')} accessibilityRole="button" accessibilityLabel={`Kasada ${formatTL(k.total)}. Nakit ${formatTL(k.nakit)}, banka ${formatTL(k.banka)}.`}>
+      <Pressable onPress={() => router.push('/raporlar?gorunum=islemler')} accessibilityRole="button" accessibilityLabel={`Kasada ${formatTL(k.total)}. Nakit ${formatTL(k.nakit)}, banka ${formatTL(k.banka)}.`}>
         <Plate tone="quiet" style={styles.kasa}>
           <View style={{ flex: 1 }}>
             <Text style={[type.legend, { color: c.ink2 }]}>KASADA</Text>
@@ -150,8 +155,13 @@ export default function Home() {
                 Nakit {formatTL(k.nakit)}
               </Text>
               <Text style={[type.bodySmall, { color: c.ink3, fontVariant: ['tabular-nums'] }]} numberOfLines={1}>
-                Banka {formatTL(k.banka)}
+                {extraAccounts.length > 0 ? 'Kendi hesabım' : 'Banka'} {formatTL(ownBank)}
               </Text>
+              {extraAccounts.map(([id, name, v]) => (
+                <Text key={id} style={[type.bodySmall, { color: c.ink3, fontVariant: ['tabular-nums'] }]} numberOfLines={1}>
+                  {name} {formatTL(v)}
+                </Text>
+              ))}
             </View>
           </View>
           <Text style={[type.headlineSmall, { color: k.total < 0 ? c.red : c.ink, fontVariant: ['tabular-nums'] }]}>{formatTL(k.total)}</Text>
@@ -219,7 +229,7 @@ export default function Home() {
                 <EntryRow key={e.id} entry={e} l={lookups} />
               ))}
             </List>
-            <MoreLink label="Bütün hareketler" onPress={() => router.push('/hareketler')} />
+            <MoreLink label="Bütün işlemler" onPress={() => router.push('/raporlar?gorunum=islemler')} />
           </>
         )}
       </Section>

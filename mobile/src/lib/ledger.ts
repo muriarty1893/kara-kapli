@@ -101,6 +101,20 @@ export function kasaBalance(entries: Entry[], upTo?: ISODate): KasaBalance {
   return { total: nakit + banka, nakit, banka };
 }
 
+/**
+ * Money in each extra bank account (card/transfer entries carrying an accountId).
+ * Whatever is left of `banka` is his own main account.
+ */
+export function accountBalances(entries: Entry[]): Map<string, Kurus> {
+  const map = new Map<string, Kurus>();
+  for (const e of entries) {
+    if (!isActive(e) || !e.accountId || e.method === 'nakit' || e.method === null) continue;
+    const fx = kasaEffect(e);
+    if (fx !== 0) map.set(e.accountId, (map.get(e.accountId) ?? 0) + fx);
+  }
+  return map;
+}
+
 export function partyBalances(entries: Entry[]): Map<string, Kurus> {
   const map = new Map<string, Kurus>();
   for (const e of entries) {

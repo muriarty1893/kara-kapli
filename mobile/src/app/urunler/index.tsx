@@ -54,19 +54,20 @@ export default function Products() {
         <>
           <View style={{ flexDirection: 'row', gap: space.s3 }}>
             <Btn
-              label="Fiyatları sırayla güncelle"
+              label="Sırayla fiyat gir"
               icon="tag-arrow-right-outline"
               variant="outline"
+              compact
               style={{ flex: 1 }}
               onPress={() => list.length > 0 && router.push(`/urunler/fiyat?sira=1&grup=${encodeURIComponent(groupParam)}&q=${encodeURIComponent(q.trim())}`)}
             />
-            <Btn label="Toplu zam" icon="percent-outline" variant="outline" style={{ flex: 1 }} onPress={() => router.push(`/urunler/zam?grup=${encodeURIComponent(groupParam)}`)} />
+            <Btn label="Toplu zam" icon="percent-outline" variant="outline" compact style={{ flex: 1 }} onPress={() => router.push(`/urunler/zam?grup=${encodeURIComponent(groupParam)}`)} />
           </View>
 
           <View style={{ gap: space.s3 }}>
             {L.activeProducts.length > 5 && <SearchBox value={q} onChange={setQ} placeholder="Ürün adı ya da kodu ara" />}
             {L.productGroups.length > 0 && (
-              <Chips label="Grup" value={group} onChange={setGroup} options={[{ value: ALL, label: 'Hepsi' }, ...L.productGroups.map((g) => ({ value: g, label: g }))]} />
+              <Chips label="Grup" compact scroll value={group} onChange={setGroup} options={[{ value: ALL, label: 'Hepsi' }, ...L.productGroups.map((g) => ({ value: g, label: g }))]} />
             )}
           </View>
 
