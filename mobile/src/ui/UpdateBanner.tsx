@@ -69,7 +69,7 @@ export function UpdateBanner() {
   return (
     <Banner
       icon="cellphone-arrow-down"
-      text={downloading ? `İndiriliyor… %${Math.round((s.progress ?? 0) * 100)}` : `Yeni sürüm var: ${s.update.version}`}
+      text={downloading ? `İndiriliyor… %${Math.round((s.progress ?? 0) * 100)}` : `Yeni sürüm hazır: ${s.update.version.replace(/^Sürüm\s*/, '')}`}
       action={<Btn label="Güncelle" variant="outline" compact disabled={downloading} onPress={() => void installUpdate(s.update!)} />}
     />
   );

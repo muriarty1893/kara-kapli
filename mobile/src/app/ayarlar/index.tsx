@@ -182,7 +182,7 @@ export default function SettingsScreen() {
           <Row
             onPress={() => void (up.update ? installUpdate(up.update) : refreshUpdate(true))}
             leading={<Disc icon="cellphone-arrow-down" tone="cobalt" />}
-            title={up.update ? `Yeni sürüm var: ${up.update.version}` : 'Güncellemeleri denetle'}
+            title={up.update ? `Yeni sürüm hazır: ${up.update.version.replace(/^Sürüm\s*/, '')}` : 'Güncellemeleri denetle'}
             sub={`Şu anki: ${currentVersion()} (${currentBuild()})${up.progress !== null ? ` · indiriliyor %${Math.round(up.progress * 100)}` : ''}`}
             chevron
           />

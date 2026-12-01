@@ -1,5 +1,5 @@
 import * as Application from 'expo-application';
-import { cacheDirectory, createDownloadResumable, deleteAsync, getContentUriAsync } from 'expo-file-system/legacy';
+import { cacheDirectory, createDownloadResumable, deleteAsync, getContentUriAsync, getInfoAsync } from 'expo-file-system/legacy';
 import * as IntentLauncher from 'expo-intent-launcher';
 import { Platform } from 'react-native';
 
@@ -20,6 +20,7 @@ export interface AvailableUpdate {
   notes: string;
   apkUrl: string;
   sizeMb: number;
+  sizeBytes: number;
 }
 
 export const currentBuild = () => Number(Application.nativeBuildVersion ?? 0) || 0;
@@ -41,6 +42,7 @@ export function parseRelease(json: unknown): AvailableUpdate | null {
     notes: typeof r.body === 'string' ? r.body.trim() : '',
     apkUrl: apk.browser_download_url as string,
     sizeMb: typeof apk.size === 'number' ? Math.round(apk.size / 1e6) : 0,
+    sizeBytes: typeof apk.size === 'number' ? apk.size : 0,
   };
 }
 
@@ -64,13 +66,18 @@ export async function checkForUpdate(timeoutMs = 8000): Promise<AvailableUpdate 
 /** Downloads the APK, reporting progress 0–1, then opens Android's installer. */
 export async function downloadAndInstall(u: AvailableUpdate, onProgress: (p: number) => void): Promise<void> {
   const file = `${cacheDirectory}kara-kapli-${u.build}.apk`;
-  await deleteAsync(file, { idempotent: true });
-  const dl = createDownloadResumable(u.apkUrl, file, {}, (p) => {
-    if (p.totalBytesExpectedToWrite > 0) onProgress(p.totalBytesWritten / p.totalBytesExpectedToWrite);
-  });
-  const res = await dl.downloadAsync();
-  if (!res || res.status !== 200) throw new Error('download failed');
-  const uri = await getContentUriAsync(res.uri);
+  // A complete earlier download (e.g. before he allowed installs from this app) is reused.
+  const info = await getInfoAsync(file);
+  if (!(info.exists && u.sizeBytes > 0 && info.size === u.sizeBytes)) {
+    await deleteAsync(file, { idempotent: true });
+    const dl = createDownloadResumable(u.apkUrl, file, {}, (p) => {
+      if (p.totalBytesExpectedToWrite > 0) onProgress(p.totalBytesWritten / p.totalBytesExpectedToWrite);
+    });
+    const res = await dl.downloadAsync();
+    if (!res || res.status !== 200) throw new Error('download failed');
+  }
+  onProgress(1);
+  const uri = await getContentUriAsync(file);
   await IntentLauncher.startActivityAsync('android.intent.action.VIEW', {
     data: uri,
     type: 'application/vnd.android.package-archive',
