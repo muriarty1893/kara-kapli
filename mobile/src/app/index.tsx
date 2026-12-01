@@ -144,9 +144,15 @@ export default function Home() {
         <Plate tone="quiet" style={styles.kasa}>
           <View style={{ flex: 1 }}>
             <Text style={[type.legend, { color: c.ink2 }]}>KASADA</Text>
-            <Text style={[type.bodySmall, { color: c.ink3, fontVariant: ['tabular-nums'] }]}>
-              Nakit {formatTL(k.nakit)} · Banka {formatTL(k.banka)}
-            </Text>
+            {/* Each pair wraps as a unit, so "Banka" never lands on a line without its figure. */}
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: space.s3 }}>
+              <Text style={[type.bodySmall, { color: c.ink3, fontVariant: ['tabular-nums'] }]} numberOfLines={1}>
+                Nakit {formatTL(k.nakit)}
+              </Text>
+              <Text style={[type.bodySmall, { color: c.ink3, fontVariant: ['tabular-nums'] }]} numberOfLines={1}>
+                Banka {formatTL(k.banka)}
+              </Text>
+            </View>
           </View>
           <Text style={[type.headlineSmall, { color: k.total < 0 ? c.red : c.ink, fontVariant: ['tabular-nums'] }]}>{formatTL(k.total)}</Text>
         </Plate>

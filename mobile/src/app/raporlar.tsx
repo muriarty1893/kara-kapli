@@ -149,7 +149,7 @@ export default function Reports() {
                 { label: 'Peşin satış', value: formatTL(sales.cash) },
                 { label: 'Veresiye satış', value: formatTL(sales.credit) },
                 { label: 'Tahsilat (borç ödeyenler)', value: formatTL(sales.collected), color: c.green },
-                { label: 'Toptancılara ödenen', value: `−${formatTL(sales.paidOut)}`, color: c.red },
+                { label: 'Toptancılara ödenen', value: `${sales.paidOut > 0 ? '−' : ''}${formatTL(sales.paidOut)}`, color: sales.paidOut > 0 ? c.red : undefined },
               ]}
               total={{ label: `Toplam satış (${sales.saleCount})`, value: formatTL(sales.cash + sales.credit) }}
             />

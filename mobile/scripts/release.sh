@@ -29,8 +29,8 @@ npx tsc --noEmit
 npx vitest run >/dev/null
 
 LOG=$(mktemp)
-systemd-run --user --wait --collect --unit="karakapli-release-$CODE" -p MemoryMax=3800M -p MemorySwapMax=1G \
-  --setenv=JAVA_HOME="$TC/jdk-21.0.12.1+1" --setenv=ANDROID_HOME="$TC/sdk" --setenv=ANDROID_SDK_ROOT="$TC/sdk" --setenv=CMAKE_BUILD_PARALLEL_LEVEL=2 \
+systemd-run --user --wait --collect --unit="karakapli-release-$CODE" -p MemoryMax=4500M -p MemorySwapMax=1500M \
+  --setenv=JAVA_HOME="$TC/jdk-21.0.12.1+1" --setenv=ANDROID_HOME="$TC/sdk" --setenv=ANDROID_SDK_ROOT="$TC/sdk" --setenv=CMAKE_BUILD_PARALLEL_LEVEL=2 --setenv=NODE_OPTIONS=--max-old-space-size=1536 \
   --working-directory="$PWD/android" bash -c "export PATH=\$JAVA_HOME/bin:\$PATH; ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a,x86_64 --console=plain --max-workers=2 > $LOG 2>&1"
 grep -q "BUILD SUCCESSFUL" "$LOG" || { tail -30 "$LOG"; exit 1; }
 
