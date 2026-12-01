@@ -1,0 +1,115 @@
+import * as Haptics from 'expo-haptics';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
+import { View } from 'react-native';
+import { UNITS } from '../../lib/excel';
+import { saveProduct, setProductDeleted, useLedger } from '../../lib/store';
+import type { Kurus, ProductUnit } from '../../lib/types';
+import { AmountField, Btn, Chips, Field, Input, TopBar } from '../../ui/components';
+import { goBack } from '../../ui/EntryForm';
+import { confirmDialog, toast } from '../../ui/feedback';
+import { Screen } from '../../ui/shell';
+import { space } from '../../ui/theme';
+
+export default function ProductForm() {
+  const { id, grup } = useLocalSearchParams<{ id?: string; grup?: string }>();
+  const L = useLedger();
+  const existing = id ? L.products.find((p) => p.id === id) : undefined;
+  const [name, setName] = useState(existing?.name ?? '');
+  const [price, setPrice] = useState<Kurus | null>(existing?.price ?? null);
+  const [unit, setUnit] = useState<ProductUnit>(existing?.unit ?? 'adet');
+  const [group, setGroup] = useState(existing?.group ?? grup ?? '');
+  const [code, setCode] = useState(existing?.code ?? '');
+  const [note, setNote] = useState(existing?.note ?? '');
+  const [tried, setTried] = useState(false);
+  // Bumped after "Kaydet, yenisini ekle" so the fields start empty again.
+  const [round, setRound] = useState(0);
+
+  const nameError = tried && name.trim().length < 2 ? 'Ürünün adını yazın.' : null;
+  const priceError = tried && (price === null || price < 0) ? 'Fiyatı yazın.' : null;
+  const dup =
+    !existing && name.trim().length > 1 && L.activeProducts.some((p) => p.name.toLocaleLowerCase('tr-TR') === name.trim().toLocaleLowerCase('tr-TR'));
+
+  const submit = async (another: boolean) => {
+    setTried(true);
+    if (name.trim().length < 2 || price === null || price < 0) {
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      return;
+    }
+    const saved = await saveProduct({ ...(existing ?? {}), name: name.trim().replace(/\s+/g, ' '), price, unit, group: group.trim(), code: code.trim(), note: note.trim() });
+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    if (another) {
+      toast(`${saved.name} eklendi. Sıradakini yazın.`, undefined, 2500);
+      setName('');
+      setPrice(null);
+      setCode('');
+      setNote('');
+      setTried(false);
+      setRound((r) => r + 1);
+      return;
+    }
+    toast(existing ? 'Değişiklik kaydedildi.' : `${saved.name} eklendi.`);
+    goBack();
+  };
+
+  const footer = existing ? (
+    <Btn label="Değişikliği kaydet" onPress={() => submit(false)} />
+  ) : (
+    <View style={{ flexDirection: 'row', gap: space.s3 }}>
+      <Btn label="Kaydet, yenisi" variant="outline" style={{ flex: 1 }} onPress={() => submit(true)} />
+      <Btn label="Kaydet" style={{ flex: 1 }} onPress={() => submit(false)} />
+    </View>
+  );
+
+  return (
+    <Screen header={<TopBar title={existing ? 'Ürünü düzenle' : 'Yeni ürün'} back />} footer={footer}>
+      <Field label="Ürünün adı" error={nameError} hint={dup ? 'Bu isimde bir ürün zaten var.' : null}>
+        <Input
+          key={`ad-${round}`}
+          value={name}
+          onChangeText={setName}
+          autoCapitalize="sentences"
+          invalid={!!nameError}
+          accessibilityLabel="Ürünün adı"
+          placeholder="Örn. Vida 4x40"
+          autoFocus={!existing}
+        />
+      </Field>
+      <AmountField key={`fiyat-${round}`} label="Satış fiyatı" value={price} onChange={setPrice} error={priceError} selectOnFocus />
+      <Field label="Neye göre satılıyor?">
+        <Chips label="Birim" value={unit} onChange={setUnit} options={UNITS} />
+      </Field>
+      <Field label="Grup (isteğe bağlı)" hint="Aynı gruptakilere birlikte zam yapabilirsiniz.">
+        <Input value={group} onChangeText={setGroup} autoCapitalize="sentences" placeholder="Örn. Vida, Boya, Elektrik" accessibilityLabel="Grup" />
+        {L.productGroups.length > 0 && (
+          <Chips label="Var olan gruplar" value={group.trim()} onChange={setGroup} options={L.productGroups.slice(0, 12).map((g) => ({ value: g, label: g }))} />
+        )}
+      </Field>
+      <Field label="Kod ya da barkod (isteğe bağlı)" hint="Excel’den fiyat yüklerken ürünü bununla da bulur.">
+        <Input key={`kod-${round}`} value={code} onChangeText={setCode} autoCapitalize="characters" accessibilityLabel="Kod ya da barkod" />
+      </Field>
+      <Field label="Not (isteğe bağlı)">
+        <Input key={`not-${round}`} value={note} onChangeText={setNote} multiline accessibilityLabel="Not" placeholder="Örn. Akdeniz Toptan’dan geliyor" />
+      </Field>
+
+      {existing && existing.deletedAt === null && (
+        <Btn
+          label="Ürünü sil"
+          variant="danger"
+          onPress={async () => {
+            const ok = await confirmDialog({
+              title: `${existing.name} silinsin mi?`,
+              body: 'Ürün listeden kalkar. Eski satışlarda adı ve fiyatı durur.',
+              confirm: 'Sil',
+              danger: true,
+            });
+            if (!ok) return;
+            await setProductDeleted(existing.id, true);
+            toast(`${existing.name} silindi.`, { label: 'Geri al', run: () => void setProductDeleted(existing.id, false) });
+            router.dismissTo('/urunler');
+          }}
+        />
+      )}
+    </Screen>
+  );
+}

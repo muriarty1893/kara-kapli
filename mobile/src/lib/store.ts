@@ -1,0 +1,386 @@
+import { useMemo, useSyncExternalStore } from 'react';
+import * as db from './db';
+import { todayISO } from './dates';
+import { newId } from './ids';
+import { isActive, kasaBalance, partyBalances, receivables } from './ledger';
+import type { Category, CategoryKind, Cheque, ChequeStatus, Entry, Kurus, LedgerData, Party, Product, Settings } from './types';
+
+export const DEFAULT_SETTINGS: Settings = {
+  businessName: '',
+  textSize: 'buyuk',
+  theme: 'sistem',
+  pinHash: null,
+  pinSalt: null,
+  lastBackupAt: null,
+  onboarded: false,
+};
+
+const DEFAULT_CATEGORIES: [string, CategoryKind][] = [
+  ['Satış', 'gelir'],
+  ['Hizmet / işçilik', 'gelir'],
+  ['Diğer gelir', 'gelir'],
+  ['Mal alımı', 'gider'],
+  ['Kira', 'gider'],
+  ['Elektrik, su, doğalgaz', 'gider'],
+  ['Personel', 'gider'],
+  ['Vergi, SGK', 'gider'],
+  ['Yakıt, ulaşım', 'gider'],
+  ['Çay, yemek', 'gider'],
+  ['Bakım, onarım', 'gider'],
+  ['Diğer gider', 'gider'],
+];
+
+export interface State extends LedgerData {
+  ready: boolean;
+  settings: Settings;
+  /** Re-read periodically so "today" stays right if the app is left open past midnight. */
+  today: string;
+}
+
+let state: State = {
+  ready: false,
+  entries: [],
+  parties: [],
+  cheques: [],
+  categories: [],
+  products: [],
+  settings: DEFAULT_SETTINGS,
+  today: todayISO(),
+};
+const listeners = new Set<() => void>();
+
+function set(patch: Partial<State>) {
+  state = { ...state, ...patch };
+  listeners.forEach((l) => l());
+}
+const subscribe = (l: () => void) => {
+  listeners.add(l);
+  return () => listeners.delete(l);
+};
+export const getState = () => state;
+
+/** The whole state; stable until something changes, so it is safe for useSyncExternalStore. */
+export function useStore(): State {
+  return useSyncExternalStore(subscribe, getState, getState);
+}
+
+/** Values every screen derives from the records, memoised per change. */
+export function useLedger() {
+  const s = useStore();
+  const activeParties = useMemo(
+    () => s.parties.filter(isActive).sort((a, b) => a.name.localeCompare(b.name, 'tr')),
+    [s.parties],
+  );
+  const activeCategories = useMemo(
+    () =>
+      s.categories
+        .filter(isActive)
+        .sort(
+          (x, y) =>
+            Number(x.name.startsWith('Diğer')) - Number(y.name.startsWith('Diğer')) ||
+            x.createdAt - y.createdAt ||
+            x.name.localeCompare(y.name, 'tr'),
+        ),
+    [s.categories],
+  );
+  const activeProducts = useMemo(
+    () => s.products.filter(isActive).sort((a, b) => a.name.localeCompare(b.name, 'tr')),
+    [s.products],
+  );
+  const productGroups = useMemo(
+    () => [...new Set(activeProducts.map((p) => p.group.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'tr')),
+    [activeProducts],
+  );
+  const kasa = useMemo(() => kasaBalance(s.entries), [s.entries]);
+  const balances = useMemo(() => partyBalances(s.entries), [s.entries]);
+  const owed = useMemo(() => receivables(balances, new Set(activeParties.map((p) => p.id))), [balances, activeParties]);
+  const partyById = useMemo(() => new Map(s.parties.map((p) => [p.id, p])), [s.parties]);
+  const categoryById = useMemo(() => new Map(s.categories.map((c) => [c.id, c])), [s.categories]);
+  const hasDemo = useMemo(
+    () => s.entries.some((e) => e.demo) || s.parties.some((p) => p.demo) || s.cheques.some((c) => c.demo) || s.products.some((p) => p.demo),
+    [s.entries, s.parties, s.cheques, s.products],
+  );
+  return { ...s, activeParties, activeCategories, activeProducts, productGroups, kasa, balances, owed, partyById, categoryById, hasDemo };
+}
+
+function stamp<T extends object>(r: T & { id?: string; createdAt?: number }): T & { id: string; createdAt: number; updatedAt: number } {
+  const now = Date.now();
+  return { ...r, id: r.id || newId(), createdAt: r.createdAt || now, updatedAt: now };
+}
+
+function upsert<T extends { id: string }>(list: T[], item: T): T[] {
+  const i = list.findIndex((x) => x.id === item.id);
+  if (i === -1) return [...list, item];
+  const copy = list.slice();
+  copy[i] = item;
+  return copy;
+}
+
+function defaultCategories(): Category[] {
+  const t0 = Date.now();
+  return DEFAULT_CATEGORIES.map(([name, kind], i) => stamp({ name, kind, deletedAt: null, createdAt: t0 + i }) as Category);
+}
+
+export async function init() {
+  const data = await db.loadAll();
+  let cats = data.categories;
+  if (cats.length === 0) {
+    cats = defaultCategories();
+    await db.putMany('categories', cats);
+  }
+  set({
+    entries: data.entries,
+    parties: data.parties,
+    cheques: data.cheques,
+    categories: cats,
+    products: data.products,
+    settings: { ...DEFAULT_SETTINGS, ...(data.settings ?? {}) },
+    ready: true,
+    today: todayISO(),
+  });
+  setInterval(() => {
+    const t = todayISO();
+    if (t !== state.today) set({ today: t });
+  }, 30_000);
+}
+
+export type EntryDraft = Omit<Entry, 'id' | 'createdAt' | 'updatedAt' | 'deletedAt'> & Partial<Pick<Entry, 'id' | 'createdAt' | 'deletedAt'>>;
+
+export async function saveEntry(draft: EntryDraft): Promise<Entry> {
+  const e = stamp({ deletedAt: null, ...draft }) as Entry;
+  set({ entries: upsert(state.entries, e) });
+  await db.putRecord('entries', e);
+  return e;
+}
+
+async function setEntryDeleted(id: string, deletedAt: number | null) {
+  const e = state.entries.find((x) => x.id === id);
+  if (!e) return;
+  const next = { ...e, deletedAt, updatedAt: Date.now() };
+  set({ entries: upsert(state.entries, next) });
+  await db.putRecord('entries', next);
+}
+
+/** Cancels (İPTAL) a record. It stays in the history and can be restored. */
+export const cancelEntry = (id: string) => setEntryDeleted(id, Date.now());
+export const restoreEntry = (id: string) => setEntryDeleted(id, null);
+
+export type PartyDraft = Omit<Party, 'id' | 'createdAt' | 'updatedAt' | 'deletedAt'> & Partial<Pick<Party, 'id' | 'createdAt'>>;
+
+export async function saveParty(draft: PartyDraft): Promise<Party> {
+  const p = stamp({ deletedAt: null, ...draft }) as Party;
+  set({ parties: upsert(state.parties, p) });
+  await db.putRecord('parties', p);
+  return p;
+}
+
+/**
+ * Writes a person's balance from before the app (açılış bakiyesi) as one entry.
+ * Positive: they owe you. Negative: you owe them.
+ */
+export async function saveOpeningBalance(partyId: string, balance: Kurus, demo?: boolean) {
+  if (balance === 0) return;
+  await saveEntry({
+    type: balance > 0 ? 'acilisAlacak' : 'acilisBorc',
+    amount: Math.abs(balance),
+    date: state.today,
+    categoryId: null,
+    partyId,
+    method: null,
+    kdvRate: null,
+    note: 'Açılış bakiyesi',
+    chequeId: null,
+    demo,
+  });
+}
+
+export async function setPartyDeleted(id: string, deleted: boolean) {
+  const p = state.parties.find((x) => x.id === id);
+  if (!p) return;
+  const next = { ...p, deletedAt: deleted ? Date.now() : null, updatedAt: Date.now() };
+  set({ parties: upsert(state.parties, next) });
+  await db.putRecord('parties', next);
+}
+
+export type ProductDraft = Omit<Product, 'id' | 'createdAt' | 'updatedAt' | 'deletedAt' | 'priceUpdatedAt'> &
+  Partial<Pick<Product, 'id' | 'createdAt' | 'priceUpdatedAt'>>;
+
+export async function saveProduct(draft: ProductDraft): Promise<Product> {
+  const old = draft.id ? state.products.find((p) => p.id === draft.id) : undefined;
+  const priceUpdatedAt = !old || old.price !== draft.price ? Date.now() : old.priceUpdatedAt;
+  const p = stamp({ deletedAt: null, ...draft, priceUpdatedAt }) as Product;
+  set({ products: upsert(state.products, p) });
+  await db.putRecord('products', p);
+  return p;
+}
+
+export async function setProductDeleted(id: string, deleted: boolean) {
+  const p = state.products.find((x) => x.id === id);
+  if (!p) return;
+  const next = { ...p, deletedAt: deleted ? Date.now() : null, updatedAt: Date.now() };
+  set({ products: upsert(state.products, next) });
+  await db.putRecord('products', next);
+}
+
+/**
+ * Sets new prices for many products in one transaction. Returns the old prices,
+ * so the caller can offer "Geri al".
+ */
+export async function setPrices(prices: Map<string, Kurus>): Promise<Map<string, Kurus>> {
+  const now = Date.now();
+  const before = new Map<string, Kurus>();
+  const changed: Product[] = [];
+  let list = state.products;
+  for (const [id, price] of prices) {
+    const p = list.find((x) => x.id === id);
+    if (!p || p.price === price) continue;
+    before.set(id, p.price);
+    const next = { ...p, price, priceUpdatedAt: now, updatedAt: now };
+    changed.push(next);
+    list = upsert(list, next);
+  }
+  if (changed.length === 0) return before;
+  set({ products: list });
+  await db.putMany('products', changed);
+  return before;
+}
+
+/** Adds and updates many records at once (Excel import). */
+export async function upsertMany(data: { products?: Product[]; parties?: Party[]; entries?: Entry[] }) {
+  const patch: Partial<State> = {};
+  if (data.products?.length) {
+    await db.putMany('products', data.products);
+    patch.products = data.products.reduce(upsert, state.products);
+  }
+  if (data.parties?.length) {
+    await db.putMany('parties', data.parties);
+    patch.parties = data.parties.reduce(upsert, state.parties);
+  }
+  if (data.entries?.length) {
+    await db.putMany('entries', data.entries);
+    patch.entries = data.entries.reduce(upsert, state.entries);
+  }
+  set(patch);
+}
+
+export type ChequeDraft = Omit<Cheque, 'id' | 'createdAt' | 'updatedAt' | 'deletedAt'> & Partial<Pick<Cheque, 'id' | 'createdAt'>>;
+
+export async function saveCheque(draft: ChequeDraft): Promise<Cheque> {
+  const c = stamp({ deletedAt: null, ...draft }) as Cheque;
+  set({ cheques: upsert(state.cheques, c) });
+  await db.putRecord('cheques', c);
+  return c;
+}
+
+export async function setChequeDeleted(id: string, deleted: boolean) {
+  const c = state.cheques.find((x) => x.id === id);
+  if (!c) return;
+  const next = { ...c, deletedAt: deleted ? Date.now() : null, updatedAt: Date.now() };
+  set({ cheques: upsert(state.cheques, next) });
+  await db.putRecord('cheques', next);
+}
+
+/**
+ * Changes a cheque's status. When it is paid and `book` is set, the money is written to the till
+ * as a collection/payment against the person (or as plain income/expense when no person is linked).
+ * Returning it to "bekliyor" cancels the entry that settling created.
+ */
+export async function setChequeStatus(id: string, status: ChequeStatus, book: boolean, on = state.today) {
+  const c = state.cheques.find((x) => x.id === id);
+  if (!c) return;
+  for (const e of state.entries.filter((x) => x.chequeId === id && isActive(x))) await cancelEntry(e.id);
+  const next: Cheque = { ...c, status, settledOn: status === 'bekliyor' ? null : on, updatedAt: Date.now() };
+  set({ cheques: upsert(state.cheques, next) });
+  await db.putRecord('cheques', next);
+  if (status === 'odendi' && book) {
+    const incoming = c.direction === 'alinan';
+    const label = c.kind === 'cek' ? 'Çek' : 'Senet';
+    await saveEntry({
+      type: c.partyId ? (incoming ? 'tahsilat' : 'odeme') : incoming ? 'gelir' : 'gider',
+      amount: c.amount,
+      date: on,
+      categoryId: null,
+      partyId: c.partyId,
+      method: 'havale',
+      kdvRate: null,
+      note: `${label}${c.number ? ' no ' + c.number : ''}${incoming ? ' tahsil edildi' : ' ödendi'}`,
+      chequeId: id,
+      demo: c.demo,
+    });
+  }
+}
+
+export async function saveCategory(name: string, kind: CategoryKind, id?: string): Promise<Category> {
+  const existing = id ? state.categories.find((c) => c.id === id) : undefined;
+  const c = stamp({ ...(existing ?? {}), name, kind, deletedAt: null }) as Category;
+  set({ categories: upsert(state.categories, c) });
+  await db.putRecord('categories', c);
+  return c;
+}
+
+export async function removeCategory(id: string) {
+  const c = state.categories.find((x) => x.id === id);
+  if (!c) return;
+  const next = { ...c, deletedAt: Date.now(), updatedAt: Date.now() };
+  set({ categories: upsert(state.categories, next) });
+  await db.putRecord('categories', next);
+}
+
+export async function updateSettings(patch: Partial<Settings>) {
+  const next = { ...state.settings, ...patch };
+  set({ settings: next });
+  await db.saveSettings(next);
+}
+
+export function snapshot(): LedgerData {
+  return { entries: state.entries, parties: state.parties, cheques: state.cheques, categories: state.categories, products: state.products };
+}
+
+/** Replaces everything on the phone with `data`. Keeps this phone's PIN, text size and theme. */
+export async function replaceData(data: LedgerData, businessName?: string) {
+  const settings: Settings = { ...state.settings, businessName: businessName ?? state.settings.businessName, onboarded: true };
+  await db.replaceAll(data, settings);
+  set({ ...data, settings });
+}
+
+export async function addData(data: Partial<LedgerData>) {
+  const patch: Partial<State> = {};
+  if (data.entries?.length) {
+    await db.putMany('entries', data.entries);
+    patch.entries = [...state.entries, ...data.entries];
+  }
+  if (data.parties?.length) {
+    await db.putMany('parties', data.parties);
+    patch.parties = [...state.parties, ...data.parties];
+  }
+  if (data.cheques?.length) {
+    await db.putMany('cheques', data.cheques);
+    patch.cheques = [...state.cheques, ...data.cheques];
+  }
+  if (data.products?.length) {
+    await db.putMany('products', data.products);
+    patch.products = [...state.products, ...data.products];
+  }
+  set(patch);
+}
+
+/** Removes example data for good (it was never his). Real records are untouched. */
+export async function removeDemo() {
+  await db.deleteMany('entries', state.entries.filter((e) => e.demo).map((e) => e.id));
+  await db.deleteMany('parties', state.parties.filter((p) => p.demo).map((p) => p.id));
+  await db.deleteMany('cheques', state.cheques.filter((c) => c.demo).map((c) => c.id));
+  await db.deleteMany('products', state.products.filter((p) => p.demo).map((p) => p.id));
+  set({
+    entries: state.entries.filter((e) => !e.demo),
+    parties: state.parties.filter((p) => !p.demo),
+    cheques: state.cheques.filter((c) => !c.demo),
+    products: state.products.filter((p) => !p.demo),
+  });
+}
+
+export async function wipeEverything() {
+  const categories = defaultCategories();
+  const settings: Settings = { ...DEFAULT_SETTINGS, textSize: state.settings.textSize, theme: state.settings.theme };
+  await db.replaceAll({ entries: [], parties: [], cheques: [], categories, products: [] }, settings);
+  set({ entries: [], parties: [], cheques: [], categories, products: [], settings });
+}

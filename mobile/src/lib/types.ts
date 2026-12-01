@@ -1,0 +1,132 @@
+/** Money is always an integer number of kuruş (1 ₺ = 100 kuruş). Never a float. */
+export type Kurus = number;
+
+/** YYYY-MM-DD in the phone's local time. */
+export type ISODate = string;
+
+/**
+ * Every stored record carries these fields so a sync backend can be added later
+ * without migrating data: stable id, timestamps, and a soft-delete marker.
+ */
+export interface BaseRecord {
+  id: string;
+  createdAt: number;
+  updatedAt: number;
+  /** Set when the record is cancelled (İPTAL). Cancelled records stay visible and can be restored. */
+  deletedAt: number | null;
+  /** Example data created from onboarding; removable in one tap. */
+  demo?: boolean;
+}
+
+/**
+ * gelir    peşin satış / gelir        kasa +
+ * gider    peşin gider                kasa −
+ * veresiye müşteriye veresiye satış   alacak +   (satış sayılır)
+ * tahsilat müşteriden tahsilat        kasa +, alacak −
+ * alis     tedarikçiden vadeli alış   borç +     (gider sayılır)
+ * odeme    tedarikçiye ödeme          kasa −, borç −
+ * devir    açılış / kasa devri        kasa +     (gelir sayılmaz)
+ * acilisAlacak  kişinin eski borcu (deftere başlamadan önce)   alacak +   (satış sayılmaz)
+ * acilisBorc    kişiye eski borcumuz                           borç +     (gider sayılmaz)
+ */
+export type EntryType = 'gelir' | 'gider' | 'veresiye' | 'tahsilat' | 'alis' | 'odeme' | 'devir' | 'acilisAlacak' | 'acilisBorc';
+
+export type PayMethod = 'nakit' | 'kart' | 'havale';
+
+export type KdvRate = 0 | 1 | 10 | 20;
+
+export interface Entry extends BaseRecord {
+  type: EntryType;
+  amount: Kurus;
+  date: ISODate;
+  categoryId: string | null;
+  partyId: string | null;
+  method: PayMethod | null;
+  /** KDV rate included in the amount, or null when not tracked. */
+  kdvRate: KdvRate | null;
+  note: string;
+  /** Set when the entry was created by settling a cheque/promissory note. */
+  chequeId: string | null;
+  /** Product lines of a sale. The amount is their total. Absent for plain entries. */
+  items?: SaleItem[] | null;
+}
+
+/** One line of a sale. Name and price are copied, so later price changes never rewrite history. */
+export interface SaleItem {
+  productId: string | null;
+  name: string;
+  /** May be fractional (1,5 kg). */
+  qty: number;
+  unit: ProductUnit;
+  unitPrice: Kurus;
+}
+
+export type ProductUnit = 'adet' | 'kg' | 'metre' | 'litre' | 'paket' | 'koli';
+
+/** A catalogue item: what he sells and at what price. Stock on hand is not tracked here. */
+export interface Product extends BaseRecord {
+  name: string;
+  price: Kurus;
+  unit: ProductUnit;
+  /** Free-text group, e.g. "Vida", "Boya". Used for filtering and bulk price changes. */
+  group: string;
+  /** Optional code or barcode, used to match rows on Excel import. */
+  code: string;
+  note: string;
+  priceUpdatedAt: number;
+}
+
+export type PartyKind = 'musteri' | 'tedarikci';
+
+export interface Party extends BaseRecord {
+  name: string;
+  phone: string;
+  kind: PartyKind;
+  note: string;
+}
+
+export type ChequeKind = 'cek' | 'senet';
+export type ChequeDirection = 'alinan' | 'verilen';
+export type ChequeStatus = 'bekliyor' | 'odendi' | 'karsiliksiz' | 'ciro';
+
+export interface Cheque extends BaseRecord {
+  kind: ChequeKind;
+  direction: ChequeDirection;
+  amount: Kurus;
+  dueDate: ISODate;
+  partyId: string | null;
+  bank: string;
+  number: string;
+  status: ChequeStatus;
+  settledOn: ISODate | null;
+  note: string;
+}
+
+export type CategoryKind = 'gelir' | 'gider';
+
+export interface Category extends BaseRecord {
+  name: string;
+  kind: CategoryKind;
+}
+
+export type TextSize = 'buyuk' | 'cokbuyuk';
+export type ThemePref = 'sistem' | 'acik' | 'koyu';
+
+export interface Settings {
+  /** The user's own name, shown on the home screen. (Stored under its old key.) */
+  businessName: string;
+  textSize: TextSize;
+  theme: ThemePref;
+  pinHash: string | null;
+  pinSalt: string | null;
+  lastBackupAt: number | null;
+  onboarded: boolean;
+}
+
+export interface LedgerData {
+  entries: Entry[];
+  parties: Party[];
+  cheques: Cheque[];
+  categories: Category[];
+  products: Product[];
+}

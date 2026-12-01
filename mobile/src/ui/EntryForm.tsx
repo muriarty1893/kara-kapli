@@ -1,0 +1,352 @@
+import { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
+import * as Haptics from 'expo-haptics';
+import { router } from 'expo-router';
+import { useMemo, useState } from 'react';
+import { Pressable, Text, View } from 'react-native';
+import { addDays, formatDate, fromISO, toISO } from '../lib/dates';
+import { ENTRY_META, entryTone } from '../lib/ledger';
+import { formatSigned, formatTL, kdvOfGross } from '../lib/money';
+import { cancelEntry, restoreEntry, saveEntry, saveParty, useLedger } from '../lib/store';
+import type { EntryType, KdvRate, Kurus, PartyKind, PayMethod } from '../lib/types';
+import { AmountField, Banner, Btn, Chips, Field, Icon, Input, List, PersonDisc, Row, SearchBox, Seg, Stamp, TopBar } from './components';
+import { confirmDialog, toast } from './feedback';
+import { Screen } from './shell';
+import { space, useTheme } from './theme';
+
+const TYPES = Object.keys(ENTRY_META) as EntryType[];
+type DateMode = 'bugun' | 'dun' | 'baska';
+
+export function goBack() {
+  if (router.canGoBack()) router.back();
+  else router.replace('/');
+}
+
+/** Opens Android's own date picker. */
+export function pickDate(current: string, onPick: (iso: string) => void) {
+  DateTimePickerAndroid.open({
+    value: fromISO(current),
+    mode: 'date',
+    onChange: (event, date) => {
+      if (event.type === 'set' && date) onPick(toISO(date));
+    },
+  });
+}
+
+/** Picks the person for veresiye/tahsilat/alış/ödeme, or adds a new one on the spot. */
+export function PartyPicker(props: { value: string | null; onChange: (id: string) => void; kind: PartyKind; error?: string | null; optional?: boolean }) {
+  const L = useLedger();
+  const { c, type } = useTheme();
+  const [q, setQ] = useState('');
+  const [open, setOpen] = useState(props.value === null);
+  const [newName, setNewName] = useState('');
+  const all = L.activeParties;
+  const selected = all.find((p) => p.id === props.value);
+  const list = useMemo(() => {
+    const needle = q.trim().toLocaleLowerCase('tr-TR');
+    return all
+      .filter((p) => !needle || p.name.toLocaleLowerCase('tr-TR').includes(needle) || p.phone.includes(needle))
+      .sort((a, b) => Number(b.kind === props.kind) - Number(a.kind === props.kind) || a.name.localeCompare(b.name, 'tr'));
+  }, [q, all, props.kind]);
+  const label = props.kind === 'musteri' ? 'Hangi müşteri?' : 'Hangi toptancı?';
+
+  if (selected && !open) {
+    const b = L.balances.get(selected.id) ?? 0;
+    return (
+      <Field label={props.kind === 'musteri' ? 'Müşteri' : 'Toptancı / satıcı'}>
+        <List>
+          <Row
+            leading={<PersonDisc name={selected.name} />}
+            title={selected.name}
+            sub={b > 0 ? `Şu an size ${formatTL(b)} borçlu` : b < 0 ? `Şu an ona ${formatTL(-b)} borçlusunuz` : 'Hesabı kapalı'}
+            trailing={<Btn label="Değiştir" variant="text" compact onPress={() => setOpen(true)} />}
+          />
+        </List>
+      </Field>
+    );
+  }
+
+  return (
+    <Field label={props.optional ? `${label} (isteğe bağlı)` : label} error={props.error}>
+      {all.length > 6 && <SearchBox value={q} onChange={setQ} placeholder="İsim ya da telefon" />}
+      {all.length > 0 && (
+        <List>
+          {list.slice(0, 30).map((p) => (
+            <Row
+              key={p.id}
+              onPress={() => {
+                props.onChange(p.id);
+                setOpen(false);
+              }}
+              leading={<PersonDisc name={p.name} />}
+              title={p.name}
+              sub={p.kind === 'musteri' ? 'Müşteri' : 'Toptancı'}
+              trailing={p.id === props.value ? <Icon name="check" color={c.cobaltInk} /> : undefined}
+            />
+          ))}
+          {list.length === 0 && <Row title={`“${q}” adında kimse yok`} sub="Aşağıdan ekleyebilirsiniz." />}
+        </List>
+      )}
+      <Text style={[type.bodySmall, { color: c.ink3 }]}>
+        {all.length === 0 ? 'Henüz kimse kayıtlı değil. Adını yazıp ekleyin:' : 'Listede yoksa yeni kişi ekleyin:'}
+      </Text>
+      <View style={{ flexDirection: 'row', gap: space.s2 }}>
+        <Input
+          style={{ flex: 1 }}
+          value={newName}
+          onChangeText={setNewName}
+          placeholder={props.kind === 'musteri' ? 'Örn. Ahmet Usta' : 'Örn. Akdeniz Toptan'}
+          autoCapitalize="words"
+          accessibilityLabel="Yeni kişinin adı"
+        />
+        <Btn
+          label="Ekle"
+          variant="outline"
+          disabled={newName.trim().length < 2}
+          onPress={async () => {
+            const p = await saveParty({ name: newName.trim(), phone: '', kind: props.kind, note: '' });
+            setNewName('');
+            props.onChange(p.id);
+            setOpen(false);
+            toast(`${p.name} eklendi.`);
+          }}
+        />
+      </View>
+    </Field>
+  );
+}
+
+export function DateField(props: { label: string; value: string; onChange: (iso: string) => void; error?: string | null; hint?: string }) {
+  const { c, type } = useTheme();
+  return (
+    <Field label={props.label} error={props.error} hint={props.hint}>
+      <Pressable
+        onPress={() => pickDate(props.value || toISO(new Date()), props.onChange)}
+        accessibilityRole="button"
+        accessibilityLabel={`${props.label}: ${props.value ? formatDate(props.value) : 'seçilmedi'}`}
+        android_ripple={{ color: c.cobaltTint }}
+        style={{
+          minHeight: 56,
+          borderWidth: 2,
+          borderColor: props.error ? c.red : c.ruleStrong,
+          borderRadius: 10,
+          backgroundColor: c.plate,
+          paddingHorizontal: space.s4,
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: space.s3,
+        }}
+      >
+        <Icon name="calendar-month-outline" color={c.cobaltInk} />
+        <Text style={[type.body, { color: props.value ? c.ink : c.ink3, flex: 1 }]}>{props.value ? formatDate(props.value) : 'Tarih seçin'}</Text>
+      </Pressable>
+    </Field>
+  );
+}
+
+export function EntryForm(props: { type?: string; id?: string; partyId?: string | null }) {
+  const L = useLedger();
+  const { c } = useTheme();
+  const existing = props.id ? L.entries.find((e) => e.id === props.id) : undefined;
+  const type: EntryType | undefined = existing?.type ?? (TYPES.includes(props.type as EntryType) ? (props.type as EntryType) : undefined);
+  const meta = type ? ENTRY_META[type] : undefined;
+  const cats = L.activeCategories.filter((x) => x.kind === meta?.categoryKind);
+  const defaultCat =
+    type === 'gelir' || type === 'veresiye' ? cats.find((x) => x.name === 'Satış')?.id : type === 'alis' ? cats.find((x) => x.name === 'Mal alımı')?.id : undefined;
+  const t = L.today;
+
+  const [amount, setAmount] = useState<Kurus | null>(existing?.amount ?? null);
+  const [partyId, setPartyId] = useState<string | null>(existing?.partyId ?? props.partyId ?? null);
+  const [categoryId, setCategoryId] = useState<string | null>(existing?.categoryId ?? defaultCat ?? null);
+  const [method, setMethod] = useState<PayMethod>(existing?.method ?? 'nakit');
+  const initialDate = existing?.date ?? t;
+  const [dateMode, setDateMode] = useState<DateMode>(initialDate === t ? 'bugun' : initialDate === addDays(t, -1) ? 'dun' : 'baska');
+  const [date, setDate] = useState(initialDate);
+  const [kdv, setKdv] = useState<string>(existing?.kdvRate ? String(existing.kdvRate) : '0');
+  const [note, setNote] = useState(existing?.note ?? '');
+  const [tried, setTried] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  if (!type || !meta || (props.id && !existing)) {
+    return (
+      <Screen header={<TopBar title="Kayıt bulunamadı" back />}>
+        <Banner text="Bu kayıt silinmiş ya da hiç olmamış olabilir." />
+      </Screen>
+    );
+  }
+
+  const isVoid = existing?.deletedAt != null;
+  const effectiveDate = dateMode === 'bugun' ? t : dateMode === 'dun' ? addDays(t, -1) : date;
+  const amountError = tried && (amount === null || amount <= 0) ? 'Tutarı yazın.' : null;
+  const partyError = tried && meta.needsParty && !partyId ? 'Kişiyi seçin ya da ekleyin.' : null;
+  const kdvRate = Number(kdv) as KdvRate;
+  const partyKind: PartyKind = type === 'veresiye' || type === 'tahsilat' || type === 'acilisAlacak' ? 'musteri' : 'tedarikci';
+  // On a collection or payment, offer the person's whole open balance as the amount.
+  const open = partyId ? L.balances.get(partyId) ?? 0 : 0;
+  const settleAll = (type === 'tahsilat' && open > 0) || (type === 'odeme' && open < 0) ? Math.abs(open) : 0;
+
+  const submit = async () => {
+    setTried(true);
+    if (amount === null || amount <= 0 || (meta.needsParty && !partyId)) {
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      return;
+    }
+    setSaving(true);
+    const saved = await saveEntry({
+      ...(existing ?? {}),
+      type,
+      amount,
+      date: effectiveDate,
+      categoryId: meta.categoryKind ? categoryId : null,
+      partyId: meta.needsParty ? partyId : null,
+      method: meta.touchesKasa ? method : null,
+      kdvRate: meta.categoryKind && kdvRate > 0 ? kdvRate : null,
+      note: note.trim(),
+      chequeId: existing?.chequeId ?? null,
+    });
+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    const tone = entryTone(saved);
+    const shown = tone === 'credit' ? formatTL(saved.amount) : formatSigned(tone === 'in' ? saved.amount : -saved.amount);
+    if (existing) toast('Değişiklik kaydedildi.');
+    else toast(`Kaydedildi: ${shown}`, { label: 'Geri al', run: () => void cancelEntry(saved.id).then(() => toast('Kayıt iptal edildi.')) });
+    goBack();
+  };
+
+  const footer = isVoid ? (
+    <Btn
+      label="Kaydı geri yükle"
+      icon="restore"
+      onPress={async () => {
+        await restoreEntry(existing!.id);
+        toast('Kayıt geri yüklendi.');
+        goBack();
+      }}
+    />
+  ) : (
+    <Btn label={existing ? 'Değişikliği kaydet' : 'Kaydet'} disabled={saving} onPress={submit} />
+  );
+
+  return (
+    <Screen header={<TopBar title={existing ? meta.verb : meta.label} back />} footer={footer}>
+      {isVoid && (
+        <Banner tone="red" text="Bu kayıt iptal edildi. Hesaplara katılmıyor." action={<Stamp large />} />
+      )}
+
+      <AmountField value={amount} onChange={setAmount} error={amountError} autoFocus={!existing} />
+
+      {meta.needsParty && <PartyPicker value={partyId} onChange={setPartyId} kind={partyKind} error={partyError} />}
+
+      {!existing && settleAll > 0 && amount !== settleAll && (
+        <Btn
+          label={`Borcun tamamı: ${formatTL(settleAll, true)}`}
+          icon="check-all"
+          variant="outline"
+          onPress={() => {
+            void Haptics.selectionAsync();
+            setAmount(settleAll);
+          }}
+        />
+      )}
+
+      {meta.categoryKind && cats.length > 0 && (
+        <Field label={type === 'gider' ? 'Ne için?' : 'Kategori'}>
+          <Chips label="Kategori" value={categoryId} onChange={setCategoryId} options={cats.map((x) => ({ value: x.id, label: x.name }))} />
+        </Field>
+      )}
+
+      {meta.touchesKasa && (
+        <Field label={type === 'devir' ? 'Para nerede?' : 'Nasıl ödendi?'}>
+          <Seg
+            label="Ödeme şekli"
+            value={method}
+            onChange={setMethod}
+            options={
+              type === 'devir'
+                ? [
+                    { value: 'nakit', label: 'Kasada (nakit)' },
+                    { value: 'havale', label: 'Bankada' },
+                  ]
+                : [
+                    { value: 'nakit', label: 'Nakit' },
+                    { value: 'kart', label: 'Kart' },
+                    { value: 'havale', label: 'Havale' },
+                  ]
+            }
+          />
+        </Field>
+      )}
+
+      <Field label="Tarih" hint={dateMode !== 'baska' ? formatDate(effectiveDate) : null}>
+        <Seg
+          label="Tarih"
+          value={dateMode}
+          onChange={(m) => {
+            setDateMode(m);
+            if (m === 'baska') pickDate(date, (d) => setDate(d));
+          }}
+          options={[
+            { value: 'bugun', label: 'Bugün' },
+            { value: 'dun', label: 'Dün' },
+            { value: 'baska', label: 'Başka gün' },
+          ]}
+        />
+        {dateMode === 'baska' && (
+          <Pressable onPress={() => pickDate(date, setDate)} accessibilityRole="button" style={{ minHeight: 48, justifyContent: 'center' }}>
+            <Text style={{ color: c.cobaltInk, fontFamily: 'Barlow_600SemiBold', fontSize: 18 }}>{formatDate(date)} · değiştir</Text>
+          </Pressable>
+        )}
+      </Field>
+
+      {meta.categoryKind && (
+        <Field
+          label="KDV (isteğe bağlı)"
+          hint={
+            kdvRate > 0 && amount
+              ? `Bu tutarın içinde ${formatTL(kdvOfGross(amount, kdvRate))} KDV var.`
+              : 'Faturalı satış ya da alışsa oranı seçin. Raporlarda KDV toplamı çıkar.'
+          }
+        >
+          <Seg
+            label="KDV oranı"
+            value={kdv}
+            onChange={setKdv}
+            options={[
+              { value: '0', label: 'Yok' },
+              { value: '1', label: '%1' },
+              { value: '10', label: '%10' },
+              { value: '20', label: '%20' },
+            ]}
+          />
+        </Field>
+      )}
+
+      <Field label="Not (isteğe bağlı)">
+        <Input
+          multiline
+          value={note}
+          onChangeText={setNote}
+          accessibilityLabel="Not"
+          placeholder={type === 'gider' ? 'Örn. Kasım elektrik faturası' : type === 'devir' ? 'Örn. Eski defterden devir' : 'Örn. 2 kutu vida'}
+        />
+      </Field>
+
+      {existing && !isVoid && (
+        <Btn
+          label="Kaydı iptal et"
+          variant="danger"
+          onPress={async () => {
+            const ok = await confirmDialog({
+              title: 'Bu kayıt iptal edilsin mi?',
+              body: 'Kayıt silinmez, üstüne İPTAL damgası vurulur ve hesaplardan çıkar. İsterseniz sonra geri yüklersiniz.',
+              confirm: 'İptal et',
+              danger: true,
+            });
+            if (!ok) return;
+            await cancelEntry(existing.id);
+            toast('Kayıt iptal edildi.', { label: 'Geri al', run: () => void restoreEntry(existing.id) });
+            goBack();
+          }}
+        />
+      )}
+    </Screen>
+  );
+}

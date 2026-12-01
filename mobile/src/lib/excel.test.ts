@@ -1,0 +1,68 @@
+import * as XLSX from 'xlsx';
+import { describe, expect, it } from 'vitest';
+import { buildWorkbook, cellMoney, ImportError, planImport, readWorkbook, templateWorkbook, workbookToBase64 } from './excel';
+import type { Party, Product } from './types';
+
+let n = 0;
+const ctx = (products: Product[] = [], parties: Party[] = []) => ({ products, parties, today: '2026-12-01', now: 1000, makeId: () => `id${++n}` });
+const product = (over: Partial<Product>): Product => ({
+  id: 'p1', createdAt: 1, updatedAt: 1, deletedAt: null, name: 'Vida 4x40', price: 8550, unit: 'paket', group: 'Vida', code: '', note: '', priceUpdatedAt: 1, ...over,
+});
+const party = (over: Partial<Party>): Party => ({ id: 'k1', createdAt: 1, updatedAt: 1, deletedAt: null, name: 'Ahmet Usta', phone: '', kind: 'musteri', note: '', ...over });
+const roundTrip = (wb: XLSX.WorkBook) => readWorkbook(workbookToBase64(wb));
+
+describe('excel export → import', () => {
+  it('rebuilds products and people with balances on an empty phone', () => {
+    const wb = buildWorkbook({
+      products: [product({}), product({ id: 'p2', name: 'Çivi 5 cm', price: 4000, unit: 'kg', group: 'Çivi' })],
+      parties: [party({}), party({ id: 'k2', name: 'Akdeniz Toptan', kind: 'tedarikci' })],
+      balances: new Map([['k1', 125050], ['k2', -300000]]),
+      partyById: new Map(),
+      categoryById: new Map(),
+    });
+    const plan = planImport(roundTrip(wb), ctx());
+    expect(plan.newProducts.map((p) => [p.name, p.price, p.unit, p.group]).sort()).toEqual([
+      ['Vida 4x40', 8550, 'paket', 'Vida'],
+      ['Çivi 5 cm', 4000, 'kg', 'Çivi'],
+    ].sort());
+    expect(plan.newParties.map((p) => [p.name, p.kind])).toEqual([
+      ['Ahmet Usta', 'musteri'],
+      ['Akdeniz Toptan', 'tedarikci'],
+    ]);
+    expect(plan.openings.map((e) => [e.type, e.amount])).toEqual([
+      ['acilisAlacak', 125050],
+      ['acilisBorc', 300000],
+    ]);
+  });
+
+  it('updates prices of known products by name and leaves known people alone', () => {
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Ürün', 'Fiyat'], ['vida  4x40', '95,00'], ['Yeni boya', 250]]), 'Fiyat listesi');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Müşteri adı', 'Bakiye'], ['Ahmet Usta', 500]]), 'Cari');
+    const plan = planImport(roundTrip(wb), ctx([product({})], [party({})]));
+    expect(plan.priceChanges).toBe(1);
+    expect(plan.changedProducts[0]).toMatchObject({ id: 'p1', price: 9500, unit: 'paket' });
+    expect(plan.newProducts.map((p) => [p.name, p.price])).toEqual([['Yeni boya', 25000]]);
+    expect(plan.knownParties).toBe(1);
+    expect(plan.openings).toEqual([]);
+  });
+
+  it('ignores the template example rows', () => {
+    const plan = planImport(roundTrip(templateWorkbook()), ctx());
+    expect(plan.newProducts).toEqual([]);
+    expect(plan.newParties).toEqual([]);
+  });
+
+  it('explains when nothing usable is found', () => {
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['a', 'b'], [1, 2]]), 'Sayfa1');
+    expect(() => planImport(roundTrip(wb), ctx())).toThrow(ImportError);
+  });
+
+  it('reads Turkish money text', () => {
+    expect(cellMoney('1.250,50 ₺')).toBe(125050);
+    expect(cellMoney(12.5)).toBe(1250);
+    expect(cellMoney('-300')).toBe(-30000);
+    expect(cellMoney('')).toBeNull();
+  });
+});

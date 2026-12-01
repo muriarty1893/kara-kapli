@@ -1,0 +1,138 @@
+import * as Haptics from 'expo-haptics';
+import { useLocalSearchParams } from 'expo-router';
+import { useMemo, useState } from 'react';
+import { Text, View } from 'react-native';
+import { bumpPrice, priceStep } from '../../lib/ledger';
+import { formatTL } from '../../lib/money';
+import { setPrices, useLedger } from '../../lib/store';
+import type { Kurus } from '../../lib/types';
+import { Btn, Chips, Field, Input, List, Row, Seg, TopBar } from '../../ui/components';
+import { goBack } from '../../ui/EntryForm';
+import { confirmDialog, toast } from '../../ui/feedback';
+import { Screen } from '../../ui/shell';
+import { space, useTheme } from '../../ui/theme';
+
+const ALL = '__hepsi';
+type Direction = 'zam' | 'indirim';
+type Rounding = 'akilli' | 'lira' | 'yok';
+
+/** Raises (or lowers) many prices by one percentage, with a preview and one-tap undo. */
+export default function BulkPrice() {
+  const { grup } = useLocalSearchParams<{ grup?: string }>();
+  const L = useLedger();
+  const { c, type } = useTheme();
+  const [group, setGroup] = useState(grup && L.productGroups.includes(grup) ? grup : ALL);
+  const [dir, setDir] = useState<Direction>('zam');
+  const [pctText, setPctText] = useState('10');
+  const [rounding, setRounding] = useState<Rounding>('akilli');
+  const pct = Number(pctText.replace(',', '.'));
+  const valid = Number.isFinite(pct) && pct > 0 && pct <= (dir === 'zam' ? 500 : 90);
+  const signed = dir === 'zam' ? pct : -pct;
+
+  const targets = useMemo(() => L.activeProducts.filter((p) => group === ALL || p.group.trim() === group), [L.activeProducts, group]);
+  const plan = useMemo(() => {
+    const m = new Map<string, Kurus>();
+    if (!valid) return m;
+    for (const p of targets) {
+      const step = rounding === 'akilli' ? priceStep(p.price) : rounding === 'lira' ? 100 : 1;
+      m.set(p.id, bumpPrice(p.price, signed, step));
+    }
+    return m;
+  }, [targets, signed, rounding, valid]);
+  const changing = targets.filter((p) => plan.get(p.id) !== undefined && plan.get(p.id) !== p.price);
+
+  const apply = async () => {
+    if (!valid || changing.length === 0) {
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      return;
+    }
+    const ok = await confirmDialog({
+      title: `${changing.length} ürüne %${pct} ${dir === 'zam' ? 'zam' : 'indirim'} yapılsın mı?`,
+      body: 'Eski satışların tutarı değişmez; yalnızca bundan sonraki fiyatlar değişir. Hemen ardından “Geri al” ile eski fiyatlara dönebilirsiniz.',
+      confirm: dir === 'zam' ? 'Zam yap' : 'İndirim yap',
+    });
+    if (!ok) return;
+    const before = await setPrices(plan);
+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    toast(`${before.size} ürünün fiyatı güncellendi.`, { label: 'Geri al', run: () => void setPrices(before).then(() => toast('Eski fiyatlara dönüldü.')) }, 10_000);
+    goBack();
+  };
+
+  const groupLabel = group === ALL ? 'Bütün ürünler' : group;
+  return (
+    <Screen
+      header={<TopBar title="Toplu zam" back />}
+      footer={
+        <Btn
+          label={valid && changing.length > 0 ? `${changing.length} ürüne %${pct} ${dir === 'zam' ? 'zam yap' : 'indirim yap'}` : 'Oranı yazın'}
+          disabled={!valid || changing.length === 0}
+          onPress={apply}
+        />
+      }
+    >
+      {L.productGroups.length > 0 && (
+        <Field label="Hangi ürünler?">
+          <Chips label="Grup" value={group} onChange={setGroup} options={[{ value: ALL, label: 'Hepsi' }, ...L.productGroups.map((g) => ({ value: g, label: g }))]} />
+        </Field>
+      )}
+      <Field label="Zam mı, indirim mi?">
+        <Seg
+          label="Yön"
+          value={dir}
+          onChange={setDir}
+          options={[
+            { value: 'zam', label: 'Zam' },
+            { value: 'indirim', label: 'İndirim' },
+          ]}
+        />
+      </Field>
+      <Field label="Yüzde kaç?" error={pctText.trim() && !valid ? 'Geçerli bir oran yazın, örneğin 10.' : null}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s3 }}>
+          <Text style={[type.headlineSmall, { color: c.ink2 }]}>%</Text>
+          <Input
+            value={pctText}
+            onChangeText={(v) => setPctText(v.replace(/[^0-9.,]/g, ''))}
+            keyboardType="decimal-pad"
+            accessibilityLabel="Yüzde"
+            style={{ flex: 1, fontSize: 28, fontFamily: 'Barlow_700Bold' }}
+            selectTextOnFocus
+          />
+        </View>
+        <Chips label="Hazır oranlar" value={pctText} onChange={setPctText} options={['5', '10', '15', '20', '25', '30'].map((v) => ({ value: v, label: `%${v}` }))} />
+      </Field>
+      <Field label="Yuvarlama">
+        <Seg
+          label="Yuvarlama"
+          value={rounding}
+          onChange={setRounding}
+          options={[
+            { value: 'akilli', label: 'Fiyata göre' },
+            { value: 'lira', label: 'Tam lira' },
+            { value: 'yok', label: 'Kuruşuna kadar' },
+          ]}
+        />
+      </Field>
+
+      <Field label={`Önizleme: ${groupLabel}`} hint={changing.length > 8 ? `…ve ${changing.length - 8} ürün daha.` : null}>
+        {changing.length === 0 ? (
+          <Text style={[type.body, { color: c.ink3 }]}>{targets.length === 0 ? 'Bu grupta ürün yok.' : 'Bu oranla değişen fiyat yok.'}</Text>
+        ) : (
+          <List>
+            {changing.slice(0, 8).map((p) => (
+              <Row
+                key={p.id}
+                title={p.name}
+                trailing={
+                  <Text style={[type.bodyStrong, { color: c.ink, fontVariant: ['tabular-nums'] }]}>
+                    <Text style={{ color: c.ink3, fontFamily: 'Barlow_400Regular' }}>{formatTL(p.price, p.price % 100 !== 0)} → </Text>
+                    {formatTL(plan.get(p.id)!, plan.get(p.id)! % 100 !== 0)}
+                  </Text>
+                }
+              />
+            ))}
+          </List>
+        )}
+      </Field>
+    </Screen>
+  );
+}

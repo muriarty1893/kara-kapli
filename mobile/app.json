@@ -1,0 +1,58 @@
+{
+  "expo": {
+    "name": "Kara Kaplı",
+    "slug": "kara-kapli",
+    "version": "1.1.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.karakapli.defter"
+    },
+    "android": {
+      "package": "com.karakapli.defter",
+      "versionCode": 2,
+      "adaptiveIcon": {
+        "backgroundColor": "#1d3c8f",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "softwareKeyboardLayoutMode": "resize",
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ],
+      "permissions": [
+        "android.permission.REQUEST_INSTALL_PACKAGES"
+      ]
+    },
+    "plugins": [
+      "expo-router",
+      "expo-sqlite",
+      "expo-font",
+      "expo-sharing",
+      "@react-native-community/datetimepicker",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 180,
+          "backgroundColor": "#1d3c8f",
+          "dark": {
+            "backgroundColor": "#10224f"
+          }
+        }
+      ],
+      "./plugins/withNavBarContrast",
+      "./plugins/withReleaseSigning"
+    ],
+    "scheme": "karakapli",
+    "backgroundColor": "#edf1f7",
+    "experiments": {
+      "typedRoutes": false
+    }
+  }
+}

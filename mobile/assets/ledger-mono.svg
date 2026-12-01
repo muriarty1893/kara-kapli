@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- Monochrome themed icon (Android 13+): ledger silhouette with the label cut out. Hand-authored SVG. -->
+  <g transform="translate(512 512) scale(1.6) translate(-256 -260)">
+    <path fill="#ffffff" fill-rule="evenodd" d="M150 112h186a18 18 0 0 1 18 18v246a18 18 0 0 1-18 18H150a18 18 0 0 1-18-18V130a18 18 0 0 1 18-18zM196 176v70h124v-70z"/>
+    <rect x="362" y="132" width="18" height="276" rx="8" fill="#ffffff"/>
+  </g>
+</svg>
