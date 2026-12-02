@@ -14,7 +14,7 @@ import { toast } from '../../ui/feedback';
 import { Screen } from '../../ui/shell';
 import { space, trUpper, useTheme } from '../../ui/theme';
 
-const QUICK = [5, 10, 15, 20, 25];
+const QUICK = [5, 10, 15, 20, 25, 30, 40, 50, 60, 70, 80, 90, 100];
 
 /**
  * Changing a price in as few taps as possible. With sira=1 it walks through the list
@@ -59,7 +59,9 @@ export default function PriceUpdate() {
     setPrice(L.products.find((p) => p.id === order[k])?.price ?? null);
   };
 
-  const save = async () => {
+  /** Saves `value` (default: the typed price). A quick-raise tap saves straight away and moves on. */
+  const save = async (value: Kurus | null = price) => {
+    const price = value;
     if (price === null || price < 0) {
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
       return;
@@ -85,10 +87,10 @@ export default function PriceUpdate() {
   const footer = walking ? (
     <View style={{ flexDirection: 'row', gap: space.s3 }}>
       <Btn label={last ? 'Bitir' : 'Atla'} variant="outline" style={{ flex: 1 }} onPress={() => next(index + 1)} />
-      <Btn label={last ? 'Kaydet, bitir' : 'Kaydet, sonraki'} icon={last ? 'check' : 'arrow-right'} style={{ flex: 2 }} onPress={save} />
+      <Btn label={last ? 'Kaydet, bitir' : 'Kaydet, sonraki'} icon={last ? 'check' : 'arrow-right'} style={{ flex: 2 }} onPress={() => void save()} />
     </View>
   ) : (
-    <Btn label="Fiyatı kaydet" onPress={save} />
+    <Btn label="Fiyatı kaydet" onPress={() => void save()} />
   );
 
   return (
@@ -102,9 +104,10 @@ export default function PriceUpdate() {
       </Plate>
 
       {/* key: a fresh field per product, so its text and selection reset when walking on. */}
-      <AmountField key={product.id} label="Yeni fiyat" value={price} onChange={setPrice} autoFocus selectOnFocus />
+      {/* No autoFocus: most changes are a quick-raise tap, and the keyboard would cover the buttons. */}
+      <AmountField key={product.id} label="Yeni fiyat" value={price} onChange={setPrice} selectOnFocus />
 
-      <Field label="Hızlı zam" hint="Fiyat yuvarlanır: 100 ₺ üstü tam liraya, 10 ₺ üstü 50 kuruşa.">
+      <Field label="Hızlı zam" hint={`Dokununca kaydedilir${walking ? ' ve sonraki ürüne geçilir' : ''}. Fiyat yuvarlanır: 100 ₺ üstü tam liraya, 10 ₺ üstü 50 kuruşa.`}>
         <View style={styles.quick}>
           {QUICK.map((pct) => {
             const v = bumpPrice(old, pct, priceStep(old));
@@ -112,7 +115,10 @@ export default function PriceUpdate() {
             return (
               <Pressable
                 key={pct}
-                onPress={() => setPrice(v)}
+                onPress={() => {
+                  setPrice(v);
+                  void save(v);
+                }}
                 accessibilityRole="button"
                 accessibilityLabel={`Yüzde ${pct} zam: ${formatTL(v, true)}`}
                 android_ripple={{ color: c.cobaltTint }}

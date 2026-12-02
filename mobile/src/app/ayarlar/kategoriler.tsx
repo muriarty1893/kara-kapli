@@ -1,91 +1,129 @@
+import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
-import { removeCategory, saveCategory, useLedger } from '../../lib/store';
-import type { CategoryKind } from '../../lib/types';
+import { addProductGroup, removeCategory, removeProductGroup, renameProductGroup, saveCategory, useLedger } from '../../lib/store';
 import { Btn, Field, IconBtn, Input, List, Row, Seg, TopBar } from '../../ui/components';
 import { confirmDialog, toast } from '../../ui/feedback';
 import { Screen } from '../../ui/shell';
 import { space, useTheme } from '../../ui/theme';
 
+type Kind = 'gider' | 'gelir' | 'grup';
+
+/** One list for each kind: expense and income categories, and product groups (Boya, Vida…). */
 export default function Categories() {
+  const { tur } = useLocalSearchParams<{ tur?: string }>();
   const L = useLedger();
   const { c } = useTheme();
-  const [kind, setKind] = useState<CategoryKind>('gider');
+  const [kind, setKind] = useState<Kind>(tur === 'grup' || tur === 'gelir' ? tur : 'gider');
   const [newName, setNewName] = useState('');
   const [editing, setEditing] = useState<string | null>(null);
   const [editName, setEditName] = useState('');
-  const list = L.activeCategories.filter((x) => x.kind === kind);
+
+  const items =
+    kind === 'grup'
+      ? L.productGroups.map((g) => {
+          const n = L.activeProducts.filter((p) => p.group.trim() === g).length;
+          return { key: g, name: g, sub: n ? `${n} ürün` : 'Henüz ürün yok' };
+        })
+      : L.activeCategories.filter((x) => x.kind === kind).map((x) => ({ key: x.id, name: x.name, sub: undefined as string | undefined }));
+
+  const exists = (name: string) =>
+    items.some((x) => x.name.toLocaleLowerCase('tr-TR') === name.trim().toLocaleLowerCase('tr-TR'));
+
+  const rename = async (key: string, name: string) => {
+    if (name.trim().length < 2) return;
+    if (kind === 'grup') await renameProductGroup(key, name);
+    else {
+      const cat = L.activeCategories.find((x) => x.id === key)!;
+      await saveCategory(name.trim(), cat.kind, cat.id);
+    }
+    setEditing(null);
+    toast(kind === 'grup' ? 'Grup adı değişti; ürünleri de güncellendi.' : 'Kategori değişti.');
+  };
+
+  const remove = async (key: string, name: string, sub?: string) => {
+    const ok = await confirmDialog({
+      title: `“${name}” kaldırılsın mı?`,
+      body:
+        kind === 'grup'
+          ? sub && sub !== 'Henüz ürün yok'
+            ? `${sub} grupsuz kalır; ürünler silinmez.`
+            : 'Grup listeden kalkar.'
+          : 'Eski kayıtlar bu adla görünmeye devam eder; yeni kayıtlarda seçilemez.',
+      confirm: 'Kaldır',
+      danger: true,
+    });
+    if (!ok) return;
+    if (kind === 'grup') await removeProductGroup(key);
+    else await removeCategory(key);
+    toast(`“${name}” kaldırıldı.`);
+  };
+
+  const add = async () => {
+    const n = newName.trim();
+    if (n.length < 2) return;
+    if (exists(n)) {
+      toast(`“${n}” zaten var.`);
+      return;
+    }
+    if (kind === 'grup') await addProductGroup(n);
+    else await saveCategory(n, kind);
+    setNewName('');
+    toast(kind === 'grup' ? 'Grup eklendi. Ürün eklerken seçebilirsiniz.' : 'Kategori eklendi.');
+  };
 
   return (
     <Screen header={<TopBar title="Kategoriler" back />}>
       <Seg
         label="Kategori türü"
         value={kind}
-        onChange={setKind}
+        onChange={(k) => {
+          setKind(k);
+          setEditing(null);
+          setNewName('');
+        }}
         options={[
           { value: 'gider', label: 'Gider' },
           { value: 'gelir', label: 'Gelir' },
+          { value: 'grup', label: 'Ürün grubu' },
         ]}
       />
+      {/* Above the list, so the keyboard never covers it. */}
+      <Field label={kind === 'grup' ? 'Yeni ürün grubu' : `Yeni ${kind} kategorisi`}>
+        <View style={{ flexDirection: 'row', gap: space.s2 }}>
+          <Input
+            style={{ flex: 1 }}
+            value={newName}
+            onChangeText={setNewName}
+            autoCapitalize="sentences"
+            placeholder={kind === 'grup' ? 'Örn. Hırdavat' : kind === 'gider' ? 'Örn. Kırtasiye' : 'Örn. Kira geliri'}
+            accessibilityLabel="Yeni ad"
+          />
+          <Btn label="Ekle" variant="outline" disabled={newName.trim().length < 2} onPress={() => void add()} />
+        </View>
+      </Field>
       <List>
-        {list.map((cat) =>
-          editing === cat.id ? (
-            <View key={cat.id} style={{ flexDirection: 'row', gap: space.s2, paddingVertical: space.s3 }}>
-              <Input style={{ flex: 1 }} value={editName} onChangeText={setEditName} autoFocus accessibilityLabel="Kategori adı" />
-              <Btn
-                label="Tamam"
-                variant="outline"
-                onPress={async () => {
-                  if (editName.trim().length < 2) return;
-                  await saveCategory(editName.trim(), cat.kind, cat.id);
-                  setEditing(null);
-                  toast('Kategori değişti.');
-                }}
-              />
+        {items.map((it) =>
+          editing === it.key ? (
+            <View key={it.key} style={{ flexDirection: 'row', gap: space.s2, paddingVertical: space.s3 }}>
+              <Input style={{ flex: 1 }} value={editName} onChangeText={setEditName} autoFocus accessibilityLabel="Yeni ad" />
+              <Btn label="Tamam" variant="outline" onPress={() => void rename(it.key, editName)} />
             </View>
           ) : (
             <Row
-              key={cat.id}
-              title={cat.name}
+              key={it.key}
+              title={it.name}
+              sub={it.sub}
               trailing={
                 <View style={{ flexDirection: 'row' }}>
-                  <IconBtn icon="pencil-outline" label={`${cat.name} adını değiştir`} color={c.cobaltInk} rippleLight onPress={() => (setEditing(cat.id), setEditName(cat.name))} />
-                  <IconBtn
-                    icon="trash-can-outline"
-                    label={`${cat.name} kategorisini kaldır`}
-                    color={c.red}
-                    rippleLight
-                    onPress={async () => {
-                      const ok = await confirmDialog({
-                        title: `“${cat.name}” kaldırılsın mı?`,
-                        body: 'Eski kayıtlar bu adla görünmeye devam eder; yeni kayıtlarda seçilemez.',
-                        confirm: 'Kaldır',
-                        danger: true,
-                      });
-                      if (ok) await removeCategory(cat.id);
-                    }}
-                  />
+                  <IconBtn icon="pencil-outline" label={`${it.name} adını değiştir`} color={c.cobaltInk} rippleLight onPress={() => (setEditing(it.key), setEditName(it.name))} />
+                  <IconBtn icon="trash-can-outline" label={`${it.name} kaldır`} color={c.red} rippleLight onPress={() => void remove(it.key, it.name, it.sub)} />
                 </View>
               }
             />
           ),
         )}
       </List>
-      <Field label={`Yeni ${kind === 'gider' ? 'gider' : 'gelir'} kategorisi`}>
-        <View style={{ flexDirection: 'row', gap: space.s2 }}>
-          <Input style={{ flex: 1 }} value={newName} onChangeText={setNewName} placeholder={kind === 'gider' ? 'Örn. Kırtasiye' : 'Örn. Kira geliri'} accessibilityLabel="Yeni kategori adı" />
-          <Btn
-            label="Ekle"
-            variant="outline"
-            disabled={newName.trim().length < 2}
-            onPress={async () => {
-              await saveCategory(newName.trim(), kind);
-              setNewName('');
-              toast('Kategori eklendi.');
-            }}
-          />
-        </View>
-      </Field>
     </Screen>
   );
 }

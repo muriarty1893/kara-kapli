@@ -8,8 +8,8 @@ import { canReceipt } from '../lib/documents';
 import { parseSpoken } from '../lib/voice';
 import { ENTRY_META, entryTone } from '../lib/ledger';
 import { formatSigned, formatTL, kdvOfGross } from '../lib/money';
-import { cancelEntry, restoreEntry, saveEntry, saveParty, useLedger } from '../lib/store';
-import type { EntryType, KdvRate, Kurus, PartyKind, PayMethod } from '../lib/types';
+import { cancelEntry, restoreEntry, saveCategory, saveEntry, saveParty, useLedger } from '../lib/store';
+import type { CategoryKind, EntryType, KdvRate, Kurus, PartyKind, PayMethod } from '../lib/types';
 import { AmountField, Banner, Btn, Chips, Field, Icon, Input, List, PersonDisc, Row, SearchBox, Seg, Stamp, TopBar } from './components';
 import { AccountPicker } from './AccountPicker';
 import { confirmDialog, toast } from './feedback';
@@ -286,9 +286,14 @@ export function EntryForm(props: { type?: string; id?: string; partyId?: string 
         />
       )}
 
-      {meta.categoryKind && cats.length > 0 && (
+      {meta.categoryKind && (
         <Field label={type === 'gider' ? 'Ne için?' : 'Kategori'}>
-          <Chips label="Kategori" value={categoryId} onChange={setCategoryId} options={cats.map((x) => ({ value: x.id, label: x.name }))} />
+          {cats.length > 0 && <Chips label="Kategori" value={categoryId} onChange={setCategoryId} options={cats.map((x) => ({ value: x.id, label: x.name }))} />}
+          <NewCategory
+            kind={meta.categoryKind}
+            onAdded={(id) => setCategoryId(id)}
+            taken={(n) => cats.some((x) => x.name.toLocaleLowerCase('tr-TR') === n.toLocaleLowerCase('tr-TR'))}
+          />
         </Field>
       )}
 
@@ -391,5 +396,34 @@ export function EntryForm(props: { type?: string; id?: string; partyId?: string 
         />
       )}
     </Screen>
+  );
+}
+
+/** "+ Yeni kategori" under the category chips: adds one on the spot and selects it. */
+function NewCategory(props: { kind: CategoryKind; onAdded: (id: string) => void; taken: (name: string) => boolean }) {
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState('');
+  if (!open) return <Btn label="Yeni kategori" icon="plus" variant="text" compact onPress={() => setOpen(true)} />;
+  const n = name.trim();
+  return (
+    <View style={{ flexDirection: 'row', gap: space.s2 }}>
+      <Input style={{ flex: 1 }} value={name} onChangeText={setName} autoFocus autoCapitalize="sentences" placeholder={props.kind === 'gider' ? 'Örn. Kırtasiye' : 'Örn. Kira geliri'} accessibilityLabel="Yeni kategori adı" />
+      <Btn
+        label="Ekle"
+        variant="outline"
+        disabled={n.length < 2}
+        onPress={async () => {
+          if (props.taken(n)) {
+            toast(`“${n}” zaten var.`);
+            return;
+          }
+          const cat = await saveCategory(n, props.kind);
+          props.onAdded(cat.id);
+          setName('');
+          setOpen(false);
+          toast(`“${n}” eklendi ve seçildi.`);
+        }}
+      />
+    </View>
   );
 }

@@ -20,7 +20,7 @@ describe('backup', () => {
 
   it('refuses files from elsewhere with a readable message', () => {
     expect(() => readBackup({ foo: 1 })).toThrow(BackupError);
-    expect(() => readBackup({ foo: 1 })).toThrow('Kara Kaplı yedeği değil');
+    expect(() => readBackup({ foo: 1 })).toThrow('Hesap Defteri yedeği değil');
   });
 
   it('refuses a corrupt record and names the section', () => {

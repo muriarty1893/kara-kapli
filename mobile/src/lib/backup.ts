@@ -50,7 +50,7 @@ function check<T>(list: unknown, name: string, ok: (r: Record<string, unknown>) 
 
 /** Validates a parsed backup and returns its data. Throws BackupError with a message he can read. */
 export function readBackup(raw: unknown): BackupFile {
-  if (!isObj(raw) || raw.app !== BACKUP_APP) throw new BackupError('Bu dosya Kara Kaplı yedeği değil.');
+  if (!isObj(raw) || raw.app !== BACKUP_APP) throw new BackupError('Bu dosya Hesap Defteri yedeği değil.');
   if (typeof raw.version !== 'number' || raw.version > BACKUP_VERSION) {
     throw new BackupError('Bu yedek daha yeni bir sürümle alınmış. Uygulamayı güncelleyip tekrar deneyin.');
   }

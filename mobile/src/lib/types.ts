@@ -147,6 +147,8 @@ export interface Settings {
   lastBackupAt: number | null;
   onboarded: boolean;
   shop: ShopInfo;
+  /** Product groups he added before any product uses them. Groups in use come from the products. */
+  productGroups: string[];
 }
 
 export interface LedgerData {

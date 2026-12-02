@@ -95,7 +95,7 @@ export default function Home() {
       <View style={styles.bandRow}>
         <View style={{ flex: 1 }}>
           <Text style={[type.title, { color: c.onCobalt, fontSize: type.title.fontSize + 2 }]} accessibilityRole="header" numberOfLines={1}>
-            {s.businessName ? `Merhaba, ${s.businessName}` : 'Kara Kaplı'}
+            {s.businessName ? `Merhaba, ${s.businessName}` : 'Hesap Defteri'}
           </Text>
           <Text style={[type.bodySmall, { color: c.onCobalt2 }]}>
             {WEEKDAYS[d.getDay()]}, {formatDate(t)}

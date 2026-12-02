@@ -87,6 +87,7 @@ export default function ProductForm() {
         {L.productGroups.length > 0 && (
           <Chips label="Var olan gruplar" value={group.trim()} onChange={setGroup} options={L.productGroups.slice(0, 12).map((g) => ({ value: g, label: g }))} />
         )}
+        <Btn label="Grupları düzenle" icon="tag-multiple-outline" variant="text" compact onPress={() => router.push('/ayarlar/kategoriler?tur=grup')} />
       </Field>
       <Field label="Kod ya da barkod (isteğe bağlı)" hint="Excel’den fiyat yüklerken ürünü bununla da bulur.">
         <View style={{ flexDirection: 'row', gap: space.s2 }}>

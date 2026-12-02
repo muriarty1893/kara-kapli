@@ -15,6 +15,7 @@ export const DEFAULT_SETTINGS: Settings = {
   lastBackupAt: null,
   onboarded: false,
   shop: EMPTY_SHOP,
+  productGroups: [],
 };
 
 const DEFAULT_CATEGORIES: [string, CategoryKind][] = [
@@ -103,8 +104,8 @@ const deriveActiveCategories = memoLast((categories: Category[]) =>
     ),
 );
 const deriveActiveProducts = memoLast((products: Product[]) => products.filter(isActive).sort((a, b) => a.name.localeCompare(b.name, 'tr')));
-const deriveProductGroups = memoLast((active: Product[]) =>
-  [...new Set(active.map((p) => p.group.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'tr')),
+const deriveProductGroups = memoLast((active: Product[], extra: string[]) =>
+  [...new Set([...active.map((p) => p.group.trim()), ...extra.map((g) => g.trim())].filter(Boolean))].sort((a, b) => a.localeCompare(b, 'tr')),
 );
 const deriveActiveAccounts = memoLast((accounts: Account[]) => accounts.filter(isActive).sort((a, b) => a.createdAt - b.createdAt));
 const deriveAccountById = memoLast((accounts: Account[]) => new Map(accounts.map((a) => [a.id, a])));
@@ -128,7 +129,7 @@ function derive(s: State) {
     activeParties,
     activeCategories: deriveActiveCategories(s.categories),
     activeProducts,
-    productGroups: deriveProductGroups(activeProducts),
+    productGroups: deriveProductGroups(activeProducts, s.settings.productGroups ?? []),
     activeAccounts: deriveActiveAccounts(s.accounts),
     accountById: deriveAccountById(s.accounts),
     accountMoney: deriveAccountMoney(s.entries),
@@ -271,6 +272,44 @@ export async function setProductDeleted(id: string, deleted: boolean) {
  * Sets new prices for many products in one transaction. Returns the old prices,
  * so the caller can offer "Geri al".
  */
+/* ── Product groups ─────────────────────────────────────── */
+
+const sameGroup = (a: string, b: string) => a.trim().toLocaleLowerCase('tr-TR') === b.trim().toLocaleLowerCase('tr-TR');
+
+/** Adds an empty group so it can be picked when adding products. */
+export async function addProductGroup(name: string) {
+  const n = name.trim();
+  if (!n || state.products.some((p) => p.deletedAt === null && sameGroup(p.group, n)) || state.settings.productGroups.some((g) => sameGroup(g, n))) return;
+  await updateSettings({ productGroups: [...state.settings.productGroups, n] });
+}
+
+/** Renames a group on every product in it. Renaming onto an existing group merges the two. */
+export async function renameProductGroup(from: string, to: string) {
+  const n = to.trim();
+  if (!n) return;
+  const moved = await renameProductGroupTo(from, n);
+  const extras = state.settings.productGroups.filter((g) => !sameGroup(g, from) && !sameGroup(g, n));
+  await updateSettings({ productGroups: moved ? extras : [...extras, n] });
+}
+
+/** Removes a group: its products stay, just without a group. */
+export async function removeProductGroup(name: string) {
+  await renameProductGroupTo(name, '');
+  await updateSettings({ productGroups: state.settings.productGroups.filter((g) => !sameGroup(g, name)) });
+}
+
+/** Moves every product in `from` to `to`; returns how many moved. */
+async function renameProductGroupTo(from: string, to: string): Promise<number> {
+  const now = Date.now();
+  const changed = state.products.filter((p) => sameGroup(p.group, from)).map((p) => ({ ...p, group: to, updatedAt: now }));
+  if (!changed.length) return 0;
+  let list = state.products;
+  for (const p of changed) list = upsert(list, p);
+  set({ products: list });
+  await db.putMany('products', changed);
+  return changed.length;
+}
+
 export async function setPrices(prices: Map<string, Kurus>): Promise<Map<string, Kurus>> {
   const now = Date.now();
   const before = new Map<string, Kurus>();

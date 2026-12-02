@@ -105,8 +105,8 @@ export default function SettingsScreen() {
         <View style={{ flexDirection: 'row', gap: space.s3, paddingHorizontal: space.s1 }}>
           <Icon name="google-drive" size={24} color={c.green} />
           <Text style={[type.body, { color: c.ink2, flex: 1 }]}>
-            Telefonun Google yedeklemesi açıksa defter her gün kendiliğinden Google hesabınıza da yedeklenir. Yeni telefonda aynı Google hesabıyla Kara
-            Kaplı’yı kurunca kayıtlar geri gelir. Açık olduğundan emin olmak için telefonun Ayarlar’ında “Yedekleme” bölümüne bakın.
+            Telefonun Google yedeklemesi açıksa defter her gün kendiliğinden Google hesabınıza da yedeklenir. Yeni telefonda aynı Google hesabıyla Hesap
+            Defteri’ni kurunca kayıtlar geri gelir. Açık olduğundan emin olmak için telefonun Ayarlar’ında “Yedekleme” bölümüne bakın.
           </Text>
         </View>
         <Btn label="Yedek al ve gönder" icon="content-save-outline" onPress={backup} />
@@ -120,7 +120,7 @@ export default function SettingsScreen() {
         <Plate tone="quiet" style={{ padding: space.s4, paddingHorizontal: space.s5, gap: space.s2 }}>
           {[
             'Bu telefonda aşağıdaki düğmeye dokunun ve dosyayı kendinize gönderin (WhatsApp, Google Drive, e-posta ya da Bluetooth).',
-            'Yeni telefona Kara Kaplı’yı kurun.',
+            'Yeni telefona Hesap Defteri’ni kurun.',
             'İlk açılışta “Eski telefonumdan taşı” düğmesine dokunup bu dosyayı seçin.',
           ].map((t, i) => (
             <View key={i} style={{ flexDirection: 'row', gap: space.s3 }}>
@@ -168,7 +168,7 @@ export default function SettingsScreen() {
             onPress={() => router.push('/ayarlar/kategoriler')}
             leading={<Disc icon="tag-multiple-outline" tone="cobalt" />}
             title="Kategoriler"
-            sub="Gelir ve gider başlıklarını düzenleyin"
+            sub="Gider, gelir ve ürün gruplarını ekleyin, düzenleyin"
             chevron
           />
           <Row onPress={() => router.push('/kdv')} leading={<Disc icon="calculator-variant-outline" tone="cobalt" />} title="KDV hesapla" sub="KDV dahil ya da hariç tutarı bulun" chevron />
@@ -216,7 +216,7 @@ export default function SettingsScreen() {
       </Section>
 
       <Text style={[type.bodySmall, { color: c.ink3, textAlign: 'center' }]}>
-        Kara Kaplı · Kayıtlar bu telefonda saklanır, internete gönderilmez. Yalnızca yeni sürüm olup olmadığına bakılır.
+        Hesap Defteri · Kayıtlar bu telefonda saklanır, internete gönderilmez. Yalnızca yeni sürüm olup olmadığına bakılır.
       </Text>
     </Screen>
   );

@@ -9,6 +9,7 @@ import { parseSpoken, spokenItems, spokenPay } from '../lib/voice';
 import { BarcodeScanner } from './BarcodeScanner';
 import { ReceiptBtn } from './DocumentView';
 import { VoiceBtn } from './VoiceBtn';
+import { Pop } from './motion';
 import { findByBarcode, formatQty, itemsTotal, lineTotal } from '../lib/ledger';
 import { formatTL, parseAmount, toInputValue } from '../lib/money';
 import { cancelEntry, restoreEntry, saveEntry, useLedger } from '../lib/store';
@@ -335,9 +336,11 @@ export function SaleForm(props: { id?: string; partyId?: string | null }) {
       <Plate tone={count > 0 ? 'plate' : 'quiet'} style={{ paddingVertical: space.s2 }}>
         <View style={[styles.cartHead, { borderBottomColor: c.rule }]}>
           <Text style={[type.legend, { color: c.ink2 }]}>{trUpper('Sepet')}</Text>
-          <Text style={[type.headlineSmall, { color: c.ink, fontVariant: ['tabular-nums'] }]} accessibilityLiveRegion="polite">
-            {formatTL(total, true)}
-          </Text>
+          <Pop trigger={total}>
+            <Text style={[type.headlineSmall, { color: c.ink, fontVariant: ['tabular-nums'] }]} accessibilityLiveRegion="polite">
+              {formatTL(total, true)}
+            </Text>
+          </Pop>
         </View>
         {count === 0 ? (
           <Text style={[type.body, { color: emptyError ? c.red : c.ink3, padding: space.s4 }]}>
@@ -402,13 +405,13 @@ export function SaleForm(props: { id?: string; partyId?: string | null }) {
                   onPress={() => add(p)}
                   accessibilityLabel={`${p.name}, ${formatTL(p.price, true)}. Sepete ekle.`}
                   leading={
-                    <View style={[styles.addDisc, { backgroundColor: inCart ? c.cobalt : c.cobaltTint }]}>
+                    <Pop trigger={inCart?.qty ?? 0} scale={1.25} style={[styles.addDisc, { backgroundColor: inCart ? c.cobalt : c.cobaltTint }]}>
                       {inCart ? (
                         <Text style={[type.label, { color: '#fff', fontVariant: ['tabular-nums'] }]}>{formatQty(inCart.qty)}</Text>
                       ) : (
                         <Icon name="plus" color={c.cobaltInk} />
                       )}
-                    </View>
+                    </Pop>
                   }
                   title={p.name}
                   sub={p.group || undefined}
