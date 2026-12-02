@@ -1,4 +1,5 @@
 import { router } from 'expo-router';
+import { memo } from 'react';
 import { Text, View } from 'react-native';
 import { dueText, formatShort } from '../lib/dates';
 import { dueLevel, ENTRY_META, formatQty } from '../lib/ledger';
@@ -45,7 +46,8 @@ export function entrySub(e: Entry, l: Lookups, withDate = false): string {
   return bits.filter(Boolean).join(' · ');
 }
 
-export function EntryRow(props: { entry: Entry; l: Lookups; withDate?: boolean }) {
+/** Memoised: a long list re-draws only the rows whose record changed. */
+export const EntryRow = memo(function EntryRow(props: { entry: Entry; l: Lookups; withDate?: boolean }) {
   const e = props.entry;
   const isVoid = e.deletedAt !== null;
   return (
@@ -63,7 +65,7 @@ export function EntryRow(props: { entry: Entry; l: Lookups; withDate?: boolean }
       }
     />
   );
-}
+});
 
 export function chequeTitle(c: Cheque, partyById: Map<string, Party>): string {
   const kind = c.kind === 'cek' ? 'Çek' : 'Senet';

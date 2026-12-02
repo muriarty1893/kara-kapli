@@ -1,5 +1,6 @@
-import { router, usePathname } from 'expo-router';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useIsFocused } from 'expo-router';
+import type { BottomTabBarProps } from 'expo-router/js-tabs';
+import { memo, useEffect, useState, type ReactNode } from 'react';
 import { Keyboard, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon, type IconName } from './components';
@@ -8,37 +9,40 @@ import { space, useTheme } from './theme';
 
 const NAV_H = 80;
 
-type Dest = { path: '/' | '/kisiler' | '/urunler' | '/raporlar'; label: string; icon: IconName; iconOn: IconName };
+type Dest = { path: '/' | '/kisiler' | '/urunler' | '/raporlar'; route: string; label: string; icon: IconName; iconOn: IconName };
 const DESTS: Dest[] = [
-  { path: '/', label: 'Ana sayfa', icon: 'home-outline', iconOn: 'home' },
-  { path: '/kisiler', label: 'Müşteriler', icon: 'account-group-outline', iconOn: 'account-group' },
-  { path: '/urunler', label: 'Ürünler', icon: 'tag-multiple-outline', iconOn: 'tag-multiple' },
-  { path: '/raporlar', label: 'Raporlar', icon: 'chart-box-outline', iconOn: 'chart-box' },
+  { path: '/', route: 'index', label: 'Ana sayfa', icon: 'home-outline', iconOn: 'home' },
+  { path: '/kisiler', route: 'kisiler', label: 'Müşteriler', icon: 'account-group-outline', iconOn: 'account-group' },
+  { path: '/urunler', route: 'urunler', label: 'Ürünler', icon: 'tag-multiple-outline', iconOn: 'tag-multiple' },
+  { path: '/raporlar', route: 'raporlar', label: 'Raporlar', icon: 'chart-box-outline', iconOn: 'chart-box' },
 ];
 
 /**
- * Material 3 navigation bar, four destinations, in the cobalt shell.
- * Switching destinations replaces the screen, so the system Back from any destination returns to Ana sayfa.
- * The new page slides in from the side its tab is on.
+ * Material 3 navigation bar, four destinations, in the cobalt shell. It is the tab bar of
+ * app/(tabs): it stays still while the pages slide under it. The system Back from any
+ * destination returns to Ana sayfa (backBehavior "firstRoute").
  */
-export function NavBar(props: { current: Dest['path'] }) {
+export const NavBar = memo(function NavBar(props: BottomTabBarProps) {
   const { c, type } = useTheme();
   const insets = useSafeAreaInsets();
-  const go = (to: Dest['path']) => {
-    if (to === props.current) return;
-    const left = DESTS.findIndex((d) => d.path === to) < DESTS.findIndex((d) => d.path === props.current);
-    if (to === '/') router.dismissAll();
-    else if (props.current === '/') router.push(to);
-    else router.replace({ pathname: to, params: left ? { yon: 'sol' } : {} });
+  const { state, navigateToTab } = props;
+  const current = state.routes[state.index]?.name;
+  const go = (route: string) => {
+    if (route === current) return;
+    const target = state.routes.find((r) => r.name === route);
+    if (target) navigateToTab(target.key);
   };
   return (
-    <View style={[styles.nav, { backgroundColor: c.cobalt, paddingBottom: insets.bottom, height: NAV_H + insets.bottom }]} accessibilityRole="tablist">
+    <View
+      style={[styles.nav, styles.navWrap, { backgroundColor: c.cobalt, paddingBottom: insets.bottom, height: NAV_H + insets.bottom }]}
+      accessibilityRole="tablist"
+    >
       {DESTS.map((d) => {
-        const on = d.path === props.current;
+        const on = d.route === current;
         return (
           <Pressable
             key={d.path}
-            onPress={() => go(d.path)}
+            onPress={() => go(d.route)}
             accessibilityRole="tab"
             accessibilityState={{ selected: on }}
             accessibilityLabel={d.label}
@@ -61,6 +65,19 @@ export function NavBar(props: { current: Dest['path'] }) {
       })}
     </View>
   );
+});
+
+/**
+ * How many rows of a long list to draw: a screenful at first, so the page slides in at once,
+ * then the full `max` a moment later.
+ */
+export function useGrowingLimit(max: number, first = 25): number {
+  const [limit, setLimit] = useState(first);
+  useEffect(() => {
+    const id = setTimeout(() => setLimit(max), 350);
+    return () => clearTimeout(id);
+  }, [max]);
+  return Math.min(limit, max);
 }
 
 /** Extended FAB: the one primary action of a list screen. */
@@ -98,7 +115,7 @@ export function Screen(props: {
 }) {
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
-  const pathname = usePathname();
+  const focused = useIsFocused();
   const [keyboard, setKeyboard] = useState(false);
   useEffect(() => {
     const show = Keyboard.addListener('keyboardDidShow', () => setKeyboard(true));
@@ -111,8 +128,8 @@ export function Screen(props: {
   // Keep the snackbar clear of the navigation bar, the save bar, and the FAB.
   const lift = (props.nav ? NAV_H + insets.bottom : props.footer ? 88 + insets.bottom : 0) + (props.fab ? 60 + space.s3 : 0);
   useEffect(() => {
-    setSnackLift(lift);
-  }, [lift, pathname]);
+    if (focused) setSnackLift(lift);
+  }, [lift, focused]);
   const bottomPad = (props.nav ? NAV_H + insets.bottom : props.footer ? 96 + insets.bottom : insets.bottom) + (props.fab ? 80 : space.s5);
   const body =
     props.scroll === false ? (
@@ -138,11 +155,6 @@ export function Screen(props: {
       )}
       {props.scrollHeader && <View pointerEvents="none" style={[styles.statusStrip, { height: insets.top, backgroundColor: c.cobalt }]} />}
       {props.fab}
-      {props.nav && (
-        <View style={styles.navWrap}>
-          <NavBar current={props.nav} />
-        </View>
-      )}
     </View>
   );
 }

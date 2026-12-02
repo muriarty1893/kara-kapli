@@ -1,16 +1,16 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { addDays, formatDate, MONTHS, MONTHS_SHORT, monthRange, weekRange, WEEKDAYS, fromISO } from '../lib/dates';
-import { byCategory, formatQty, kdvSummary, periodTotals, salesBreakdown, topProducts, yearSeries, type CategorySlice } from '../lib/ledger';
-import { unitLabel } from '../lib/excel';
-import { formatTL } from '../lib/money';
-import { useLedger } from '../lib/store';
-import { Btn, Empty, IconBtn, List, Plate, Row, Section, Seg, TopBar } from '../ui/components';
-import { exportEntriesToExcel } from '../ui/excelActions';
-import { History } from '../ui/History';
-import { Fab, Screen } from '../ui/shell';
-import { space, trUpper, useTheme } from '../ui/theme';
+import { addDays, formatDate, MONTHS, MONTHS_SHORT, monthRange, weekRange, WEEKDAYS, fromISO } from '../../lib/dates';
+import { byCategory, formatQty, kdvSummary, periodTotals, salesBreakdown, topProducts, yearSeries, type CategorySlice } from '../../lib/ledger';
+import { unitLabel } from '../../lib/excel';
+import { formatTL } from '../../lib/money';
+import { useLedger } from '../../lib/store';
+import { Btn, Empty, IconBtn, List, Plate, Row, Section, Seg, TopBar } from '../../ui/components';
+import { exportEntriesToExcel } from '../../ui/excelActions';
+import { History } from '../../ui/History';
+import { Fab, Screen } from '../../ui/shell';
+import { space, trUpper, useTheme } from '../../ui/theme';
 
 type Mode = 'gun' | 'hafta' | 'ay' | 'yil' | 'tumu';
 type View_ = 'ozet' | 'islemler';
@@ -65,6 +65,15 @@ export default function Reports() {
   const { gorunum } = useLocalSearchParams<{ gorunum?: string }>();
   const [view, setViewState] = useState<View_>(gorunum === 'islemler' ? 'islemler' : gorunum === 'ozet' ? 'ozet' : lastView);
   const setView = (v: View_) => setViewState((lastView = v));
+  // The tab stays mounted: a later link from Ana sayfa arrives as a new parameter.
+  const [seenGorunum, setSeenGorunum] = useState(gorunum);
+  if (gorunum !== seenGorunum) {
+    setSeenGorunum(gorunum);
+    if (gorunum === 'islemler' || gorunum === 'ozet') setViewState(gorunum);
+  }
+  useEffect(() => {
+    if (gorunum) router.setParams({ gorunum: undefined });
+  }, [gorunum]);
   const [searching, setSearching] = useState(false);
   const [ty, tm] = L.today.split('-').map(Number);
   const [mode, setModeState] = useState<Mode>(lastMode);
@@ -83,14 +92,19 @@ export default function Reports() {
           : isMonth
             ? monthRange(cur.y, cur.m)
             : [`${cur.y}-01-01`, `${cur.y}-12-31`];
-  const totals = periodTotals(L.entries, from, to);
-  const sales = salesBreakdown(L.entries, from, to);
-  const best = topProducts(L.entries, from, to, 8);
-  const cats = [...L.categoryById.values()];
-  const expense = byCategory(L.entries, cats, from, to, 'gider');
-  const income = byCategory(L.entries, cats, from, to, 'gelir');
-  const kdv = kdvSummary(L.entries, from, to);
-  const series = yearSeries(L.entries, cur.y);
+  // Seven passes over every record: worked out once per period, not on every tap.
+  const { totals, sales, best, expense, income, kdv } = useMemo(() => {
+    const cats = [...L.categoryById.values()];
+    return {
+      totals: periodTotals(L.entries, from, to),
+      sales: salesBreakdown(L.entries, from, to),
+      best: topProducts(L.entries, from, to, 8),
+      expense: byCategory(L.entries, cats, from, to, 'gider'),
+      income: byCategory(L.entries, cats, from, to, 'gelir'),
+      kdv: kdvSummary(L.entries, from, to),
+    };
+  }, [L.entries, L.categoryById, from, to]);
+  const series = useMemo(() => yearSeries(L.entries, cur.y), [L.entries, cur.y]);
   const yearMax = Math.max(1, ...series.flatMap((p) => [p.income, p.expense]));
   const label =
     mode === 'tumu'

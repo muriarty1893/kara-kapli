@@ -1,18 +1,40 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { memo, useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { balanceSentence } from '../../lib/ledger';
 import { formatTL } from '../../lib/money';
 import { useLedger } from '../../lib/store';
-import type { PartyKind } from '../../lib/types';
+import type { Party, PartyKind } from '../../lib/types';
 import { Btn, Empty, List, PersonDisc, Plate, Row, SearchBox, Seg, TopBar } from '../../ui/components';
-import { Fab, Screen } from '../../ui/shell';
+import { Fab, Screen, useGrowingLimit } from '../../ui/shell';
 import { space, useTheme } from '../../ui/theme';
 
 type KindFilter = PartyKind | 'hepsi';
 type OpenFilter = 'herkes' | 'borclu';
 let lastKind: KindFilter = 'musteri';
 let lastOpen: OpenFilter = 'herkes';
+
+/** Memoised: changing a filter re-draws only rows that come or go. */
+const PartyRow = memo(function PartyRow({ party: p, balance: b }: { party: Party; balance: number }) {
+  const { c, type } = useTheme();
+  const s = balanceSentence(b);
+  return (
+    <Row
+      onPress={() => router.push(`/kisiler/${p.id}`)}
+      leading={<PersonDisc name={p.name} />}
+      title={p.name}
+      sub={p.phone || (p.kind === 'musteri' ? 'Müşteri' : 'Toptancı')}
+      trailing={
+        <>
+          <Text style={[type.amount, { color: s.tone === 'alacak' ? c.green : s.tone === 'borc' ? c.red : c.ink3, fontVariant: ['tabular-nums'] }]}>
+            {b === 0 ? '—' : formatTL(Math.abs(b))}
+          </Text>
+          <Text style={[type.bodySmall, { color: c.ink3 }]}>{s.short}</Text>
+        </>
+      }
+    />
+  );
+});
 
 export default function Parties() {
   const L = useLedger();
@@ -26,18 +48,36 @@ export default function Parties() {
     setKind(k);
     setOpen('borclu');
   };
+  // The tab stays mounted, so a later "Bütün borçlular" link from Ana sayfa arrives as a new
+  // parameter. Apply it, then clear it so the same link works again next time.
+  const [seenSira, setSeenSira] = useState(sira);
+  if (sira !== seenSira) {
+    setSeenSira(sira);
+    if (sira) {
+      setKindState(sira === 'borc' ? 'tedarikci' : 'musteri');
+      setOpenState('borclu');
+    }
+  }
+  useEffect(() => {
+    if (sira) router.setParams({ sira: undefined });
+  }, [sira]);
   const [q, setQ] = useState('');
-  const needle = q.trim().toLocaleLowerCase('tr-TR');
+  // Typing stays instant; the list follows a moment later.
+  const needle = useDeferredValue(q.trim().toLocaleLowerCase('tr-TR'));
+  // The buttons light up at once; the list follows a moment later.
+  const shownKind = useDeferredValue(kind);
+  const shownOpen = useDeferredValue(openOnly);
   const list = useMemo(
     () =>
       L.activeParties
-        .filter((p) => kind === 'hepsi' || p.kind === kind)
-        .filter((p) => openOnly === 'herkes' || (L.balances.get(p.id) ?? 0) !== 0)
+        .filter((p) => shownKind === 'hepsi' || p.kind === shownKind)
+        .filter((p) => shownOpen === 'herkes' || (L.balances.get(p.id) ?? 0) !== 0)
         .filter((p) => !needle || p.name.toLocaleLowerCase('tr-TR').includes(needle) || p.phone.replace(/\s/g, '').includes(needle.replace(/\s/g, '')))
         // whoever has an open balance comes first, largest first
         .sort((a, b) => Math.abs(L.balances.get(b.id) ?? 0) - Math.abs(L.balances.get(a.id) ?? 0) || a.name.localeCompare(b.name, 'tr')),
-    [L.activeParties, kind, needle, L.balances, openOnly],
+    [L.activeParties, shownKind, needle, L.balances, shownOpen],
   );
+  const shown = useGrowingLimit(list.length);
   const newKind = kind === 'tedarikci' ? 'tedarikci' : 'musteri';
 
   return (
@@ -105,27 +145,9 @@ export default function Parties() {
         />
       ) : (
         <List>
-          {list.map((p) => {
-            const b = L.balances.get(p.id) ?? 0;
-            const s = balanceSentence(b);
-            return (
-              <Row
-                key={p.id}
-                onPress={() => router.push(`/kisiler/${p.id}`)}
-                leading={<PersonDisc name={p.name} />}
-                title={p.name}
-                sub={p.phone || (p.kind === 'musteri' ? 'Müşteri' : 'Toptancı')}
-                trailing={
-                  <>
-                    <Text style={[type.amount, { color: s.tone === 'alacak' ? c.green : s.tone === 'borc' ? c.red : c.ink3, fontVariant: ['tabular-nums'] }]}>
-                      {b === 0 ? '—' : formatTL(Math.abs(b))}
-                    </Text>
-                    <Text style={[type.bodySmall, { color: c.ink3 }]}>{s.short}</Text>
-                  </>
-                }
-              />
-            );
-          })}
+          {list.slice(0, shown).map((p) => (
+            <PartyRow key={p.id} party={p} balance={L.balances.get(p.id) ?? 0} />
+          ))}
         </List>
       )}
     </Screen>

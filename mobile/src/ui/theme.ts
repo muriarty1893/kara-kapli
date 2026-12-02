@@ -1,5 +1,5 @@
 import { useColorScheme } from 'react-native';
-import { useStore } from '../lib/store';
+import { useStoreSelect } from '../lib/store';
 
 /**
  * Enamel-plate palette. Light is the shop counter in daylight; dark is the same plates at night.
@@ -105,16 +105,29 @@ export type TypeRole = keyof typeof baseType;
 export const space = { s1: 4, s2: 8, s3: 12, s4: 16, s5: 24, s6: 32, s7: 48 };
 export const radius = { plate: 14, sm: 10, dialog: 28 };
 
-export function useTheme() {
-  const system = useColorScheme();
-  const { settings } = useStore();
-  const isDark = settings.theme === 'koyu' || (settings.theme === 'sistem' && system === 'dark');
-  const c = isDark ? dark : light;
-  const k = settings.textSize === 'cokbuyuk' ? 1.17 : 1;
-  const type = Object.fromEntries(
+function scaleType(k: number): typeof baseType {
+  return Object.fromEntries(
     Object.entries(baseType).map(([key, v]) => [key, { ...v, fontSize: Math.round(v.fontSize * k), lineHeight: Math.round(v.lineHeight * k) }]),
   ) as typeof baseType;
-  return { c, type, k };
+}
+// Built once: two text sizes × two palettes, so every component gets the same stable objects.
+const THEMES = {
+  light: { c: light, type: baseType, k: 1 },
+  dark: { c: dark, type: baseType, k: 1 },
+  lightBig: { c: light, type: scaleType(1.17), k: 1.17 },
+  darkBig: { c: dark, type: scaleType(1.17), k: 1.17 },
+};
+
+/**
+ * Colours and type for the current settings. Reads only the two settings it needs, so a new
+ * record does not re-render every row and button on screen.
+ */
+export function useTheme() {
+  const system = useColorScheme();
+  const theme = useStoreSelect((s) => s.settings.theme);
+  const big = useStoreSelect((s) => s.settings.textSize === 'cokbuyuk');
+  const isDark = theme === 'koyu' || (theme === 'sistem' && system === 'dark');
+  return isDark ? (big ? THEMES.darkBig : THEMES.dark) : big ? THEMES.lightBig : THEMES.light;
 }
 
 /** Turkish-correct uppercase for plate legends ("i" → "İ", "ı" → "I"). */

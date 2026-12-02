@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useDeferredValue, useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
 import { formatDayHeading } from '../lib/dates';
 import { entryTone, kasaEffect, periodTotals } from '../lib/ledger';
@@ -8,6 +8,7 @@ import { useLedger } from '../lib/store';
 import type { Entry } from '../lib/types';
 import { Btn, Chips, Empty, List, Plate, SearchBox } from './components';
 import { EntryRow, entrySub, entryTitle } from './rows';
+import { useGrowingLimit } from './shell';
 import { space, useTheme } from './theme';
 
 type Kind = 'hepsi' | 'in' | 'out' | 'credit' | 'satis' | 'tahsilat';
@@ -25,30 +26,35 @@ export function History(props: { from: string; to: string; searching: boolean })
   const setKind = (k: Kind) => setKindState((lastKind = k));
   const t = L.today;
   const { from, to } = props;
-  const lookups = { partyById: L.partyById, categoryById: L.categoryById, accountById: L.accountById, today: t };
+  const lookups = useMemo(
+    () => ({ partyById: L.partyById, categoryById: L.categoryById, accountById: L.accountById, today: t }),
+    [L.partyById, L.categoryById, L.accountById, t],
+  );
+  const limit = useGrowingLimit(PAGE);
 
-  const needle = q.trim().toLocaleLowerCase('tr-TR');
+  // The chip and the search box answer at once; the long list catches up a moment later.
+  const needle = useDeferredValue(q.trim().toLocaleLowerCase('tr-TR'));
+  const shownKind = useDeferredValue(kind);
   const filtered = useMemo(
     () =>
       L.entries
         .filter((e) => e.date >= from && e.date <= to)
         .filter((e) =>
-          kind === 'hepsi'
+          shownKind === 'hepsi'
             ? true
-            : kind === 'satis'
+            : shownKind === 'satis'
               ? e.type === 'gelir' || e.type === 'veresiye'
-              : kind === 'tahsilat'
+              : shownKind === 'tahsilat'
                 ? e.type === 'tahsilat'
-                : entryTone(e) === kind,
+                : entryTone(e) === shownKind,
         )
         .filter((e) => !needle || `${entryTitle(e, lookups)} ${entrySub(e, lookups)} ${e.amount / 100}`.toLocaleLowerCase('tr-TR').includes(needle))
         .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [L.entries, from, to, kind, needle, L.partyById, L.categoryById, L.accountById],
+    [L.entries, from, to, shownKind, needle, lookups],
   );
-  const totals = periodTotals(filtered, from, to);
+  const totals = useMemo(() => periodTotals(filtered, from, to), [filtered, from, to]);
   const groups: [string, Entry[]][] = [];
-  for (const e of filtered.slice(0, PAGE)) {
+  for (const e of filtered.slice(0, limit)) {
     const last = groups[groups.length - 1];
     if (last && last[0] === e.date) last[1].push(e);
     else groups.push([e.date, [e]]);

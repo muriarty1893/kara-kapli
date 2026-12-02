@@ -26,7 +26,8 @@ export default function BulkPrice() {
   const [pctText, setPctText] = useState('10');
   const [rounding, setRounding] = useState<Rounding>('akilli');
   const pct = Number(pctText.replace(',', '.'));
-  const valid = Number.isFinite(pct) && pct > 0 && pct <= (dir === 'zam' ? 500 : 90);
+  // Up to %100 either way from the ready picks; a typed zam may go higher (prices doubling and more).
+  const valid = Number.isFinite(pct) && pct > 0 && pct <= (dir === 'zam' ? 500 : 100);
   const signed = dir === 'zam' ? pct : -pct;
 
   const targets = useMemo(() => L.activeProducts.filter((p) => group === ALL || p.group.trim() === group), [L.activeProducts, group]);
@@ -86,7 +87,7 @@ export default function BulkPrice() {
           ]}
         />
       </Field>
-      <Field label="Yüzde kaç?" error={pctText.trim() && !valid ? 'Geçerli bir oran yazın, örneğin 10.' : null}>
+      <Field label="Yüzde kaç?" error={pctText.trim() && !valid ? (dir === 'indirim' && pct > 100 ? 'İndirim en çok %100 olabilir.' : 'Geçerli bir oran yazın, örneğin 10.') : null}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.s3 }}>
           <Text style={[type.headlineSmall, { color: c.ink2 }]}>%</Text>
           <Input
@@ -98,7 +99,7 @@ export default function BulkPrice() {
             selectTextOnFocus
           />
         </View>
-        <Chips label="Hazır oranlar" value={pctText} onChange={setPctText} options={['5', '10', '15', '20', '25', '30'].map((v) => ({ value: v, label: `%${v}` }))} />
+        <Chips label="Hazır oranlar" value={pctText} onChange={setPctText} options={['5', '10', '15', '20', '25', '30', '40', '50', '75', '100'].map((v) => ({ value: v, label: `%${v}` }))} />
       </Field>
       <Field label="Yuvarlama">
         <Seg

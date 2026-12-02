@@ -16,6 +16,9 @@ import { Welcome } from '../ui/Welcome';
 
 void SplashScreen.preventAutoHideAsync();
 
+/** The tabs sit at the bottom of the stack, so Back from any screen ends on them. */
+export const unstable_settings = { initialRouteName: '(tabs)' };
+
 /** Locked on start when a PIN exists, and again after a minute in the background. */
 const LOCK_AFTER_MS = 60_000;
 
@@ -67,15 +70,14 @@ export default function RootLayout() {
           <Welcome />
         ) : (
           <Stack
-            screenOptions={({ route }) => ({
+            screenOptions={{
               headerShown: false,
               contentStyle: { backgroundColor: c.ground },
-              // A quick sideways slide (Android's short animation time, 200 ms). Tabs pass yon=sol
-              // when the destination is to the left; replacing "as a pop" slides it in from that side.
+              // A quick sideways slide for screens opened on top. The four main pages are tabs in
+              // app/(tabs), which slide under a fixed navigation bar.
               animation: 'ios_from_right',
-              animationTypeForReplace: (route.params as { yon?: string } | undefined)?.yon === 'sol' ? 'pop' : 'push',
               gestureEnabled: true,
-            })}
+            }}
           />
         )}
         {s.settings.onboarded && s.settings.pinHash && locked && <LockScreen onUnlock={() => setLocked(false)} />}

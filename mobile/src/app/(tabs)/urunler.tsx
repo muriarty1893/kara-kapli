@@ -1,13 +1,34 @@
 import { router } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { memo, useDeferredValue, useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
 import { unitLabel } from '../../lib/excel';
 import { formatTL } from '../../lib/money';
 import { useLedger } from '../../lib/store';
 import { Btn, Chips, Disc, Empty, List, Row, SearchBox, TopBar } from '../../ui/components';
 import { importFromExcel } from '../../ui/excelActions';
-import { Fab, Screen } from '../../ui/shell';
+import { Fab, Screen, useGrowingLimit } from '../../ui/shell';
+import type { Product } from '../../lib/types';
 import { space, useTheme } from '../../ui/theme';
+
+/** Memoised: typing in the search box re-draws only rows that come or go. */
+const ProductRow = memo(function ProductRow({ product: p }: { product: Product }) {
+  const { c, type } = useTheme();
+  return (
+    <Row
+      onPress={() => router.push(`/urunler/fiyat?id=${p.id}`)}
+      leading={<Disc icon="tag-outline" tone="cobalt" />}
+      title={p.name}
+      sub={[p.group, p.code].filter(Boolean).join(' · ') || undefined}
+      accessibilityLabel={`${p.name}, ${formatTL(p.price, true)} ${unitLabel(p.unit)} başına. Fiyatı değiştir.`}
+      trailing={
+        <>
+          <Text style={[type.amount, { color: c.ink, fontVariant: ['tabular-nums'] }]}>{formatTL(p.price, p.price % 100 !== 0)}</Text>
+          <Text style={[type.bodySmall, { color: c.ink3 }]}>/ {unitLabel(p.unit)}</Text>
+        </>
+      }
+    />
+  );
+});
 
 const ALL = '__hepsi';
 let lastGroup = ALL;
@@ -22,7 +43,8 @@ export default function Products() {
   const [q, setQ] = useState('');
   const [group, setGroupState] = useState(L.productGroups.includes(lastGroup) ? lastGroup : ALL);
   const setGroup = (g: string) => setGroupState((lastGroup = g));
-  const needle = q.trim().toLocaleLowerCase('tr-TR');
+  // Typing stays instant; the list follows a moment later.
+  const needle = useDeferredValue(q.trim().toLocaleLowerCase('tr-TR'));
   const list = useMemo(
     () =>
       L.activeProducts
@@ -31,6 +53,7 @@ export default function Products() {
     [L.activeProducts, group, needle],
   );
   const groupParam = group === ALL ? '' : group;
+  const shown = useGrowingLimit(Math.min(list.length, 300));
 
   return (
     <Screen
@@ -79,21 +102,8 @@ export default function Products() {
                 {list.length} ürün · Fiyatı değiştirmek için ürüne dokunun.
               </Text>
               <List>
-                {list.slice(0, 300).map((p) => (
-                  <Row
-                    key={p.id}
-                    onPress={() => router.push(`/urunler/fiyat?id=${p.id}`)}
-                    leading={<Disc icon="tag-outline" tone="cobalt" />}
-                    title={p.name}
-                    sub={[p.group, p.code].filter(Boolean).join(' · ') || undefined}
-                    accessibilityLabel={`${p.name}, ${formatTL(p.price, true)} ${unitLabel(p.unit)} başına. Fiyatı değiştir.`}
-                    trailing={
-                      <>
-                        <Text style={[type.amount, { color: c.ink, fontVariant: ['tabular-nums'] }]}>{formatTL(p.price, p.price % 100 !== 0)}</Text>
-                        <Text style={[type.bodySmall, { color: c.ink3 }]}>/ {unitLabel(p.unit)}</Text>
-                      </>
-                    }
-                  />
+                {list.slice(0, shown).map((p) => (
+                  <ProductRow key={p.id} product={p} />
                 ))}
               </List>
               {list.length > 300 && (

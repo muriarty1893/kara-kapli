@@ -1,4 +1,4 @@
-import { useMemo, useSyncExternalStore } from 'react';
+import { useSyncExternalStore } from 'react';
 import * as db from './db';
 import { todayISO } from './dates';
 import { newId } from './ids';
@@ -65,46 +65,84 @@ export function useStore(): State {
   return useSyncExternalStore(subscribe, getState, getState);
 }
 
-/** Values every screen derives from the records, memoised per change. */
+/**
+ * One slice of the state. The component re-renders only when the selected value changes,
+ * so return a primitive or a reference that is already stable (such as `s.settings`).
+ */
+export function useStoreSelect<T>(pick: (s: State) => T): T {
+  return useSyncExternalStore(
+    subscribe,
+    () => pick(state),
+    () => pick(state),
+  );
+}
+
+/** Remembers the last result for the last inputs (compared by identity). */
+function memoLast<A extends unknown[], R>(fn: (...args: A) => R): (...args: A) => R {
+  let lastArgs: A | null = null;
+  let last: R;
+  return (...args: A) => {
+    if (lastArgs && lastArgs.length === args.length && lastArgs.every((a, i) => a === args[i])) return last;
+    lastArgs = args;
+    last = fn(...args);
+    return last;
+  };
+}
+
+// Shared by every screen: a value is worked out once per change of the records it reads,
+// not again for each screen that mounts.
+const deriveActiveParties = memoLast((parties: Party[]) => parties.filter(isActive).sort((a, b) => a.name.localeCompare(b.name, 'tr')));
+const deriveActiveCategories = memoLast((categories: Category[]) =>
+  categories
+    .filter(isActive)
+    .sort(
+      (x, y) =>
+        Number(x.name.startsWith('Diğer')) - Number(y.name.startsWith('Diğer')) || x.createdAt - y.createdAt || x.name.localeCompare(y.name, 'tr'),
+    ),
+);
+const deriveActiveProducts = memoLast((products: Product[]) => products.filter(isActive).sort((a, b) => a.name.localeCompare(b.name, 'tr')));
+const deriveProductGroups = memoLast((active: Product[]) =>
+  [...new Set(active.map((p) => p.group.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'tr')),
+);
+const deriveActiveAccounts = memoLast((accounts: Account[]) => accounts.filter(isActive).sort((a, b) => a.createdAt - b.createdAt));
+const deriveAccountById = memoLast((accounts: Account[]) => new Map(accounts.map((a) => [a.id, a])));
+const deriveKasa = memoLast((entries: Entry[]) => kasaBalance(entries));
+const deriveAccountMoney = memoLast((entries: Entry[]) => accountBalances(entries));
+const deriveBalances = memoLast((entries: Entry[]) => partyBalances(entries));
+const deriveOwed = memoLast((balances: ReturnType<typeof partyBalances>, active: Party[]) => receivables(balances, new Set(active.map((p) => p.id))));
+const derivePartyById = memoLast((parties: Party[]) => new Map(parties.map((p) => [p.id, p])));
+const deriveCategoryById = memoLast((categories: Category[]) => new Map(categories.map((c) => [c.id, c])));
+const deriveHasDemo = memoLast(
+  (entries: Entry[], parties: Party[], cheques: Cheque[], products: Product[]) =>
+    entries.some((e) => e.demo) || parties.some((p) => p.demo) || cheques.some((c) => c.demo) || products.some((p) => p.demo),
+);
+
+function derive(s: State) {
+  const activeParties = deriveActiveParties(s.parties);
+  const activeProducts = deriveActiveProducts(s.products);
+  const balances = deriveBalances(s.entries);
+  return {
+    ...s,
+    activeParties,
+    activeCategories: deriveActiveCategories(s.categories),
+    activeProducts,
+    productGroups: deriveProductGroups(activeProducts),
+    activeAccounts: deriveActiveAccounts(s.accounts),
+    accountById: deriveAccountById(s.accounts),
+    accountMoney: deriveAccountMoney(s.entries),
+    kasa: deriveKasa(s.entries),
+    balances,
+    owed: deriveOwed(balances, activeParties),
+    partyById: derivePartyById(s.parties),
+    categoryById: deriveCategoryById(s.categories),
+    hasDemo: deriveHasDemo(s.entries, s.parties, s.cheques, s.products),
+  };
+}
+const deriveState = memoLast(derive);
+
+/** Values every screen derives from the records, worked out once per change and shared. */
 export function useLedger() {
-  const s = useStore();
-  const activeParties = useMemo(
-    () => s.parties.filter(isActive).sort((a, b) => a.name.localeCompare(b.name, 'tr')),
-    [s.parties],
-  );
-  const activeCategories = useMemo(
-    () =>
-      s.categories
-        .filter(isActive)
-        .sort(
-          (x, y) =>
-            Number(x.name.startsWith('Diğer')) - Number(y.name.startsWith('Diğer')) ||
-            x.createdAt - y.createdAt ||
-            x.name.localeCompare(y.name, 'tr'),
-        ),
-    [s.categories],
-  );
-  const activeProducts = useMemo(
-    () => s.products.filter(isActive).sort((a, b) => a.name.localeCompare(b.name, 'tr')),
-    [s.products],
-  );
-  const productGroups = useMemo(
-    () => [...new Set(activeProducts.map((p) => p.group.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'tr')),
-    [activeProducts],
-  );
-  const activeAccounts = useMemo(() => s.accounts.filter(isActive).sort((a, b) => a.createdAt - b.createdAt), [s.accounts]);
-  const accountById = useMemo(() => new Map(s.accounts.map((a) => [a.id, a])), [s.accounts]);
-  const kasa = useMemo(() => kasaBalance(s.entries), [s.entries]);
-  const accountMoney = useMemo(() => accountBalances(s.entries), [s.entries]);
-  const balances = useMemo(() => partyBalances(s.entries), [s.entries]);
-  const owed = useMemo(() => receivables(balances, new Set(activeParties.map((p) => p.id))), [balances, activeParties]);
-  const partyById = useMemo(() => new Map(s.parties.map((p) => [p.id, p])), [s.parties]);
-  const categoryById = useMemo(() => new Map(s.categories.map((c) => [c.id, c])), [s.categories]);
-  const hasDemo = useMemo(
-    () => s.entries.some((e) => e.demo) || s.parties.some((p) => p.demo) || s.cheques.some((c) => c.demo) || s.products.some((p) => p.demo),
-    [s.entries, s.parties, s.cheques, s.products],
-  );
-  return { ...s, activeParties, activeCategories, activeProducts, productGroups, activeAccounts, accountById, accountMoney, kasa, balances, owed, partyById, categoryById, hasDemo };
+  return deriveState(useStore());
 }
 
 function stamp<T extends object>(r: T & { id?: string; createdAt?: number }): T & { id: string; createdAt: number; updatedAt: number } {

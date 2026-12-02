@@ -3,16 +3,16 @@ import { router, useIsFocused } from 'expo-router';
 import { useMemo, useRef } from 'react';
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { formatDate, fromISO, WEEKDAYS } from '../lib/dates';
-import { periodTotals, salesBreakdown, upcomingCheques } from '../lib/ledger';
-import { formatTL } from '../lib/money';
-import { removeDemo, useLedger } from '../lib/store';
-import { Banner, Btn, Empty, Icon, IconBtn, List, MoreLink, PersonDisc, Plate, Row, Section, StrikingAmount } from '../ui/components';
-import { confirmDialog, toast } from '../ui/feedback';
-import { ChequeRow, EntryRow } from '../ui/rows';
-import { Screen } from '../ui/shell';
-import { UpdateBanner } from '../ui/UpdateBanner';
-import { space, useTheme } from '../ui/theme';
+import { formatDate, fromISO, WEEKDAYS } from '../../lib/dates';
+import { periodTotals, salesBreakdown, upcomingCheques } from '../../lib/ledger';
+import { formatTL } from '../../lib/money';
+import { removeDemo, useLedger } from '../../lib/store';
+import { Banner, Btn, Empty, Icon, IconBtn, List, MoreLink, PersonDisc, Plate, Row, Section, StrikingAmount } from '../../ui/components';
+import { confirmDialog, toast } from '../../ui/feedback';
+import { ChequeRow, EntryRow } from '../../ui/rows';
+import { Screen } from '../../ui/shell';
+import { UpdateBanner } from '../../ui/UpdateBanner';
+import { space, useTheme } from '../../ui/theme';
 
 const DAY = 86_400_000;
 
@@ -24,17 +24,23 @@ export default function Home() {
   const focused = useIsFocused();
   const t = L.today;
   const k = L.kasa;
-  const todays = L.entries.filter((e) => e.date === t).sort((a, b) => b.createdAt - a.createdAt);
-  const todayTotals = periodTotals(L.entries, t, t);
-  const upcoming = upcomingCheques(L.cheques, t, 14);
+  // Passes over every record, done once per change rather than on every render.
+  const { todays, todayTotals, todaySales, activeCount } = useMemo(
+    () => ({
+      todays: L.entries.filter((e) => e.date === t).sort((a, b) => b.createdAt - a.createdAt),
+      todayTotals: periodTotals(L.entries, t, t),
+      todaySales: salesBreakdown(L.entries, t, t),
+      activeCount: L.entries.filter((e) => e.deletedAt === null).length,
+    }),
+    [L.entries, t],
+  );
+  const upcoming = useMemo(() => upcomingCheques(L.cheques, t, 14), [L.cheques, t]);
   const waitingCount = L.cheques.filter((q) => q.deletedAt === null && q.status === 'bekliyor').length;
   const s = L.settings;
   const d = fromISO(t);
-  const activeCount = L.entries.filter((e) => e.deletedAt === null).length;
   const daysSinceBackup = s.lastBackupAt ? Math.floor((Date.now() - s.lastBackupAt) / DAY) : null;
   const needsBackup = activeCount >= 10 && !L.hasDemo && (daysSinceBackup === null || daysSinceBackup >= 7);
   const lookups = { partyById: L.partyById, categoryById: L.categoryById, accountById: L.accountById, today: t };
-  const todaySales = salesBreakdown(L.entries, t, t);
   // Extra bank accounts with money in them (or still listed); the rest of "banka" is his own account.
   const extraAccounts: [string, string, number][] = [...L.accountById.values()]
     .map((a): [string, string, number] => [a.id, a.name, L.accountMoney.get(a.id) ?? 0])
