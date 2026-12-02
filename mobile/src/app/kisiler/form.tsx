@@ -14,6 +14,7 @@ export default function PartyForm() {
   const existing = id ? L.parties.find((p) => p.id === id) : undefined;
   const [name, setName] = useState(existing?.name ?? '');
   const [phone, setPhone] = useState(existing?.phone ?? '');
+  const [address, setAddress] = useState(existing?.address ?? '');
   const [kind, setKind] = useState<PartyKind>(existing?.kind ?? (tur === 'tedarikci' ? 'tedarikci' : 'musteri'));
   const [note, setNote] = useState(existing?.note ?? '');
   const [opening, setOpening] = useState<Kurus | null>(null);
@@ -27,7 +28,7 @@ export default function PartyForm() {
   const submit = async () => {
     setTried(true);
     if (name.trim().length < 2) return;
-    const saved = await saveParty({ ...(existing ?? {}), name: name.trim(), phone: phone.trim(), kind, note: note.trim() });
+    const saved = await saveParty({ ...(existing ?? {}), name: name.trim(), phone: phone.trim(), address: address.trim(), kind, note: note.trim() });
     if (!existing && opening && opening > 0) await saveOpeningBalance(saved.id, dir === 'alacak' ? opening : -opening);
     toast(
       existing
@@ -58,6 +59,9 @@ export default function PartyForm() {
       </Field>
       <Field label="Telefon (isteğe bağlı)" hint="WhatsApp ile borç hatırlatmak için gerekir.">
         <Input value={phone} onChangeText={setPhone} keyboardType="phone-pad" placeholder="05xx xxx xx xx" accessibilityLabel="Telefon" />
+      </Field>
+      <Field label="Adres (isteğe bağlı)" hint="Mahalle, sokak, kapı no, ilçe. Haritada göstermek için kullanılır.">
+        <Input value={address} onChangeText={setAddress} multiline autoCapitalize="words" placeholder="Örn. Cumhuriyet Mah. Atatürk Cad. No 5, Merkez" accessibilityLabel="Adres" />
       </Field>
       {!existing && (
         <Field label="Şu anki bakiyesi (isteğe bağlı)" hint="Deftere başlamadan önceki borç ya da alacak. Boş bırakırsanız hesabı sıfırdan başlar.">

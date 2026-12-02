@@ -3,23 +3,26 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { UNITS } from '../../lib/excel';
+import { findByBarcode } from '../../lib/ledger';
 import { saveProduct, setProductDeleted, useLedger } from '../../lib/store';
 import type { Kurus, ProductUnit } from '../../lib/types';
 import { AmountField, Btn, Chips, Field, Input, TopBar } from '../../ui/components';
+import { BarcodeScanner } from '../../ui/BarcodeScanner';
 import { goBack } from '../../ui/EntryForm';
 import { confirmDialog, toast } from '../../ui/feedback';
 import { Screen } from '../../ui/shell';
 import { space } from '../../ui/theme';
 
 export default function ProductForm() {
-  const { id, grup } = useLocalSearchParams<{ id?: string; grup?: string }>();
+  const { id, grup, kod } = useLocalSearchParams<{ id?: string; grup?: string; kod?: string }>();
   const L = useLedger();
   const existing = id ? L.products.find((p) => p.id === id) : undefined;
   const [name, setName] = useState(existing?.name ?? '');
   const [price, setPrice] = useState<Kurus | null>(existing?.price ?? null);
   const [unit, setUnit] = useState<ProductUnit>(existing?.unit ?? 'adet');
   const [group, setGroup] = useState(existing?.group ?? grup ?? '');
-  const [code, setCode] = useState(existing?.code ?? '');
+  const [code, setCode] = useState(existing?.code ?? kod ?? '');
+  const [scanning, setScanning] = useState(false);
   const [note, setNote] = useState(existing?.note ?? '');
   const [tried, setTried] = useState(false);
   // Bumped after "Kaydet, yenisini ekle" so the fields start empty again.
@@ -86,7 +89,23 @@ export default function ProductForm() {
         )}
       </Field>
       <Field label="Kod ya da barkod (isteğe bağlı)" hint="Excel’den fiyat yüklerken ürünü bununla da bulur.">
-        <Input key={`kod-${round}`} value={code} onChangeText={setCode} autoCapitalize="characters" accessibilityLabel="Kod ya da barkod" />
+        <View style={{ flexDirection: 'row', gap: space.s2 }}>
+          <Input key={`kod-${round}`} style={{ flex: 1 }} value={code} onChangeText={setCode} autoCapitalize="characters" accessibilityLabel="Kod ya da barkod" />
+          <Btn label="Okut" icon="barcode-scan" variant="outline" onPress={() => setScanning(true)} />
+        </View>
+        {scanning && (
+          <BarcodeScanner
+            once
+            title="Ürünün barkodunu okutun"
+            onClose={() => setScanning(false)}
+            onScan={(scanned) => {
+              const other = findByBarcode(L.activeProducts, scanned);
+              if (other && other.id !== existing?.id) return { ok: false, text: `Bu barkod “${other.name}” ürününde kayıtlı.` };
+              setCode(scanned);
+              return { ok: true, text: scanned };
+            }}
+          />
+        )}
       </Field>
       <Field label="Not (isteğe bağlı)">
         <Input key={`not-${round}`} value={note} onChangeText={setNote} multiline accessibilityLabel="Not" placeholder="Örn. Akdeniz Toptan’dan geliyor" />

@@ -6,7 +6,7 @@ import { todayISO } from '../../lib/dates';
 import { shareText } from '../../lib/files';
 import { removeDemo, snapshot, updateSettings, useLedger, wipeEverything } from '../../lib/store';
 import type { TextSize, ThemePref } from '../../lib/types';
-import { Btn, Disc, Field, Input, List, Plate, Row, Section, Seg, TopBar } from '../../ui/components';
+import { Btn, Disc, Field, Icon, Input, List, Plate, Row, Section, Seg, TopBar } from '../../ui/components';
 import { confirmDialog, toast } from '../../ui/feedback';
 import { exportAllToExcel, exportProductsToExcel, importFromExcel, shareTemplate } from '../../ui/excelActions';
 import { restoreFromPicker } from '../../ui/restore';
@@ -26,7 +26,7 @@ export default function SettingsScreen() {
   const days = s.lastBackupAt ? Math.floor((Date.now() - s.lastBackupAt) / DAY) : null;
 
   const backup = async () => {
-    const data = makeBackup(snapshot(), s.businessName);
+    const data = makeBackup(snapshot(), s.businessName, s.shop);
     const ok = await shareText(`kara-kapli-yedek-${todayISO()}.json`, JSON.stringify(data), 'application/json', 'Yedeği gönder');
     if (!ok) {
       toast('Bu telefonda paylaşma açılamadı.');
@@ -53,6 +53,18 @@ export default function SettingsScreen() {
             />
           </View>
         </Field>
+      </Section>
+
+      <Section title="Dükkân">
+        <List>
+          <Row
+            onPress={() => router.push('/ayarlar/dukkan')}
+            leading={<Disc icon="store-outline" tone="cobalt" />}
+            title="Dükkân bilgileri"
+            sub={s.shop.name || 'Ekstre ve fişlerin üstünde görünür'}
+            chevron
+          />
+        </List>
       </Section>
 
       <Section title="Görünüm">
@@ -90,6 +102,13 @@ export default function SettingsScreen() {
             </Text>
           </Text>
         </Plate>
+        <View style={{ flexDirection: 'row', gap: space.s3, paddingHorizontal: space.s1 }}>
+          <Icon name="google-drive" size={24} color={c.green} />
+          <Text style={[type.body, { color: c.ink2, flex: 1 }]}>
+            Telefonun Google yedeklemesi açıksa defter her gün kendiliğinden Google hesabınıza da yedeklenir. Yeni telefonda aynı Google hesabıyla Kara
+            Kaplı’yı kurunca kayıtlar geri gelir. Açık olduğundan emin olmak için telefonun Ayarlar’ında “Yedekleme” bölümüne bakın.
+          </Text>
+        </View>
         <Btn label="Yedek al ve gönder" icon="content-save-outline" onPress={backup} />
         <Text style={[type.bodySmall, { color: c.ink3, paddingHorizontal: space.s1 }]}>
           Dosyayı WhatsApp’ta kendinize ya da bir yakınınıza gönderebilir, Google Drive’a kaydedebilirsiniz.

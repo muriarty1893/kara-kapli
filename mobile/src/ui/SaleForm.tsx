@@ -3,7 +3,11 @@ import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { addDays, formatDate } from '../lib/dates';
 import { unitLabel } from '../lib/excel';
-import { formatQty, itemsTotal, lineTotal } from '../lib/ledger';
+import { router } from 'expo-router';
+import { canReceipt, PAID_AT_SALE_NOTE } from '../lib/documents';
+import { BarcodeScanner } from './BarcodeScanner';
+import { ReceiptBtn } from './DocumentView';
+import { findByBarcode, formatQty, itemsTotal, lineTotal } from '../lib/ledger';
 import { formatTL, parseAmount, toInputValue } from '../lib/money';
 import { cancelEntry, restoreEntry, saveEntry, useLedger } from '../lib/store';
 import type { Kurus, PayMethod, ProductUnit, SaleItem } from '../lib/types';
@@ -138,6 +142,7 @@ export function SaleForm(props: { id?: string; partyId?: string | null }) {
   const [date, setDate] = useState(initialDate);
   const [note, setNote] = useState(existing?.note ?? '');
   const [q, setQ] = useState('');
+  const [scanning, setScanning] = useState(false);
   const [group, setGroup] = useState(ALL);
   const [freeName, setFreeName] = useState('');
   const [freeAmount, setFreeAmount] = useState<Kurus | null>(null);
@@ -230,7 +235,7 @@ export function SaleForm(props: { id?: string; partyId?: string | null }) {
         partyId,
         method,
         kdvRate: null,
-        note: 'Satışta peşin ödenen kısım',
+        note: PAID_AT_SALE_NOTE,
         chequeId: null,
       });
       paid = col.id;
@@ -238,15 +243,22 @@ export function SaleForm(props: { id?: string; partyId?: string | null }) {
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     if (existing) toast('Değişiklik kaydedildi.');
     else
-      toast(`Satış kaydedildi: ${formatTL(total, true)}`, {
-        label: 'Geri al',
-        run: () =>
-          void (async () => {
-            await cancelEntry(saved.id);
-            if (paid) await cancelEntry(paid);
-            toast('Satış iptal edildi.');
-          })(),
-      });
+      toast(
+        `Satış kaydedildi: ${formatTL(total, true)}`,
+        [
+          { label: 'Fiş', run: () => router.push(`/belge?tur=fis&kayit=${saved.id}`) },
+          {
+            label: 'Geri al',
+            run: () =>
+              void (async () => {
+                await cancelEntry(saved.id);
+                if (paid) await cancelEntry(paid);
+                toast('Satış iptal edildi.');
+              })(),
+          },
+        ],
+        7000,
+      );
     goBack();
   };
 
@@ -271,7 +283,16 @@ export function SaleForm(props: { id?: string; partyId?: string | null }) {
   );
 
   return (
-    <Screen header={<TopBar title={existing ? 'Satış' : 'Satış yap'} back />} footer={footer}>
+    <Screen
+      header={
+        <TopBar
+          title={existing ? 'Satış' : 'Satış yap'}
+          back
+          right={existing && canReceipt(existing) ? <ReceiptBtn id={existing.id} color={c.onCobalt} /> : undefined}
+        />
+      }
+      footer={footer}
+    >
       {isVoid && <Banner tone="red" text="Bu satış iptal edildi. Hesaplara katılmıyor." action={<Stamp large />} />}
 
       <Plate tone={count > 0 ? 'plate' : 'quiet'} style={{ paddingVertical: space.s2 }}>
@@ -299,6 +320,33 @@ export function SaleForm(props: { id?: string; partyId?: string | null }) {
       </Plate>
 
       <Field label="Ürün seç">
+        {L.activeProducts.length > 0 && !isVoid && (
+          <Btn label="Barkod okut" icon="barcode-scan" variant="outline" onPress={() => setScanning(true)} />
+        )}
+        {scanning && (
+          <BarcodeScanner
+            title="Satışa ürün ekle"
+            onClose={() => setScanning(false)}
+            onScan={(code) => {
+              const p = findByBarcode(L.activeProducts, code);
+              if (p) {
+                add(p);
+                return { ok: true, text: `Eklendi: ${p.name}` };
+              }
+              return {
+                ok: false,
+                text: `Bu barkod kayıtlı değil: ${code}`,
+                action: {
+                  label: 'Yeni ürün olarak ekle',
+                  run: () => {
+                    setScanning(false);
+                    router.push(`/urunler/form?kod=${encodeURIComponent(code)}`);
+                  },
+                },
+              };
+            }}
+          />
+        )}
         {L.activeProducts.length > 8 && <SearchBox value={q} onChange={setQ} placeholder="Ürün ara" />}
         {L.productGroups.length > 1 && !needle && (
           <Chips label="Grup" compact scroll value={group} onChange={setGroup} options={[{ value: ALL, label: 'Hepsi' }, ...L.productGroups.map((g) => ({ value: g, label: g }))]} />

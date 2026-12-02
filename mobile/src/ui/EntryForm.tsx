@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { addDays, formatDate, fromISO, toISO } from '../lib/dates';
+import { canReceipt } from '../lib/documents';
 import { ENTRY_META, entryTone } from '../lib/ledger';
 import { formatSigned, formatTL, kdvOfGross } from '../lib/money';
 import { cancelEntry, restoreEntry, saveEntry, saveParty, useLedger } from '../lib/store';
@@ -11,6 +12,7 @@ import type { EntryType, KdvRate, Kurus, PartyKind, PayMethod } from '../lib/typ
 import { AmountField, Banner, Btn, Chips, Field, Icon, Input, List, PersonDisc, Row, SearchBox, Seg, Stamp, TopBar } from './components';
 import { AccountPicker } from './AccountPicker';
 import { confirmDialog, toast } from './feedback';
+import { ReceiptBtn } from './DocumentView';
 import { Screen } from './shell';
 import { space, useTheme } from './theme';
 
@@ -144,7 +146,7 @@ export function DateField(props: { label: string; value: string; onChange: (iso:
   );
 }
 
-export function EntryForm(props: { type?: string; id?: string; partyId?: string | null }) {
+export function EntryForm(props: { type?: string; id?: string; partyId?: string | null; amount?: Kurus | null }) {
   const L = useLedger();
   const { c } = useTheme();
   const existing = props.id ? L.entries.find((e) => e.id === props.id) : undefined;
@@ -155,7 +157,7 @@ export function EntryForm(props: { type?: string; id?: string; partyId?: string 
     type === 'gelir' || type === 'veresiye' ? cats.find((x) => x.name === 'Satış')?.id : type === 'alis' ? cats.find((x) => x.name === 'Mal alımı')?.id : undefined;
   const t = L.today;
 
-  const [amount, setAmount] = useState<Kurus | null>(existing?.amount ?? null);
+  const [amount, setAmount] = useState<Kurus | null>(existing?.amount ?? props.amount ?? null);
   const [partyId, setPartyId] = useState<string | null>(existing?.partyId ?? props.partyId ?? null);
   const [categoryId, setCategoryId] = useState<string | null>(existing?.categoryId ?? defaultCat ?? null);
   const [method, setMethod] = useState<PayMethod>(existing?.method ?? 'nakit');
@@ -210,7 +212,11 @@ export function EntryForm(props: { type?: string; id?: string; partyId?: string 
     const tone = entryTone(saved);
     const shown = tone === 'credit' ? formatTL(saved.amount) : formatSigned(tone === 'in' ? saved.amount : -saved.amount);
     if (existing) toast('Değişiklik kaydedildi.');
-    else toast(`Kaydedildi: ${shown}`, { label: 'Geri al', run: () => void cancelEntry(saved.id).then(() => toast('Kayıt iptal edildi.')) });
+    else {
+      const undo = { label: 'Geri al', run: () => void cancelEntry(saved.id).then(() => toast('Kayıt iptal edildi.')) };
+      const receipt = { label: saved.type === 'tahsilat' || saved.type === 'odeme' ? 'Makbuz' : 'Fiş', run: () => router.push(`/belge?tur=fis&kayit=${saved.id}`) };
+      toast(`Kaydedildi: ${shown}`, canReceipt(saved) && saved.partyId ? [receipt, undo] : undo, canReceipt(saved) && saved.partyId ? 7000 : 5000);
+    }
     goBack();
   };
 
@@ -229,7 +235,16 @@ export function EntryForm(props: { type?: string; id?: string; partyId?: string 
   );
 
   return (
-    <Screen header={<TopBar title={existing ? meta.verb : meta.label} back />} footer={footer}>
+    <Screen
+      header={
+        <TopBar
+          title={existing ? meta.verb : meta.label}
+          back
+          right={existing && canReceipt(existing) ? <ReceiptBtn id={existing.id} color={c.onCobalt} /> : undefined}
+        />
+      }
+      footer={footer}
+    >
       {isVoid && (
         <Banner tone="red" text="Bu kayıt iptal edildi. Hesaplara katılmıyor." action={<Stamp large />} />
       )}

@@ -1,5 +1,6 @@
 import * as DocumentPicker from 'expo-document-picker';
-import { cacheDirectory, EncodingType, readAsStringAsync, writeAsStringAsync } from 'expo-file-system/legacy';
+import { cacheDirectory, deleteAsync, EncodingType, moveAsync, readAsStringAsync, writeAsStringAsync } from 'expo-file-system/legacy';
+import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 
 export const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -38,4 +39,32 @@ export async function pickSpreadsheet(): Promise<{ name: string; base64: string 
   if (r.canceled || !r.assets?.[0]) return null;
   const a = r.assets[0];
   return { name: a.name, base64: await readAsStringAsync(a.uri, { encoding: EncodingType.Base64 }) };
+}
+
+/** Moves a temp file to a readable name in the cache, so WhatsApp shows "Ekstre-Ahmet-Usta.pdf". */
+async function rename(from: string, name: string): Promise<string> {
+  const to = `${cacheDirectory}${name}`;
+  await deleteAsync(to, { idempotent: true });
+  await moveAsync({ from, to });
+  return to;
+}
+
+/** A4 and A5 in points, the size expo-print expects. */
+export const PAGE = { a4: { width: 595, height: 842 }, a5: { width: 420, height: 595 } } as const;
+
+/** Renders HTML to a PDF and opens the share sheet. `name` has no extension. */
+export async function sharePdf(html: string, name: string, size: keyof typeof PAGE, dialogTitle: string): Promise<boolean> {
+  if (!(await Sharing.isAvailableAsync())) return false;
+  const { uri } = await Print.printToFileAsync({ html, ...PAGE[size] });
+  const file = await rename(uri, `${name}.pdf`);
+  await Sharing.shareAsync(file, { mimeType: 'application/pdf', dialogTitle, UTI: 'com.adobe.pdf' });
+  return true;
+}
+
+/** Shares an image file made by react-native-view-shot under a readable name. */
+export async function shareImage(tmpUri: string, name: string, dialogTitle: string): Promise<boolean> {
+  if (!(await Sharing.isAvailableAsync())) return false;
+  const file = await rename(tmpUri, `${name}.png`);
+  await Sharing.shareAsync(file, { mimeType: 'image/png', dialogTitle, UTI: 'public.png' });
+  return true;
 }

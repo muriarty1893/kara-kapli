@@ -12,6 +12,7 @@
     },
     "android": {
       "package": "com.karakapli.defter",
+      "allowBackup": true,
       "versionCode": 6,
       "adaptiveIcon": {
         "backgroundColor": "#1d3c8f",
@@ -34,6 +35,13 @@
       "expo-sqlite",
       "expo-font",
       "expo-sharing",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Barkod okutmak için kamera gerekir.",
+          "recordAudioAndroid": false
+        }
+      ],
       "@react-native-community/datetimepicker",
       [
         "expo-splash-screen",

@@ -92,6 +92,8 @@ export type PartyKind = 'musteri' | 'tedarikci';
 export interface Party extends BaseRecord {
   name: string;
   phone: string;
+  /** Free-text address (mahalle, sokak, no, ilçe). Missing on records made before 1.3. */
+  address?: string;
   kind: PartyKind;
   note: string;
 }
@@ -123,6 +125,18 @@ export interface Category extends BaseRecord {
 export type TextSize = 'buyuk' | 'cokbuyuk';
 export type ThemePref = 'sistem' | 'acik' | 'koyu';
 
+/** The shop's details, printed at the top of statements and receipts. Empty fields are left out. */
+export interface ShopInfo {
+  name: string;
+  phone: string;
+  address: string;
+  taxOffice: string;
+  taxNumber: string;
+  fax: string;
+  website: string;
+  email: string;
+}
+
 export interface Settings {
   /** The user's own name, shown on the home screen. (Stored under its old key.) */
   businessName: string;
@@ -132,6 +146,7 @@ export interface Settings {
   pinSalt: string | null;
   lastBackupAt: number | null;
   onboarded: boolean;
+  shop: ShopInfo;
 }
 
 export interface LedgerData {

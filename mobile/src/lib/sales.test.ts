@@ -71,3 +71,15 @@ describe('extra bank accounts', () => {
     expect(kasaBalance(list).banka).toBe(65000);
   });
 });
+
+describe('barcodes', () => {
+  const products = [{ id: 'a', code: '' }, { id: 'b', code: '8690000123456' }, { id: 'c', code: '012345678905' }, { id: 'd', code: 'vd-440' }];
+  it('finds by exact code, ignoring leading zeros and case', async () => {
+    const { findByBarcode } = await import('./ledger');
+    expect(findByBarcode(products, '8690000123456')?.id).toBe('b');
+    expect(findByBarcode(products, '0012345678905')?.id).toBe('c');
+    expect(findByBarcode(products, 'VD-440')?.id).toBe('d');
+    expect(findByBarcode(products, '')).toBeUndefined();
+    expect(findByBarcode(products, '999')).toBeUndefined();
+  });
+});

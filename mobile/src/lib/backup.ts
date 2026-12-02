@@ -1,7 +1,7 @@
 import { ENTRY_META } from './ledger';
 import { formatNumber, kdvOfGross } from './money';
 import { formatDateNumeric } from './dates';
-import type { Account, Category, Cheque, Entry, LedgerData, Party, Product } from './types';
+import type { Account, Category, Cheque, Entry, LedgerData, Party, Product, ShopInfo } from './types';
 
 export const BACKUP_APP = 'kara-kapli';
 /** 2 added products, 3 extra bank accounts. Older files still restore, with those lists empty. */
@@ -12,14 +12,26 @@ export interface BackupFile {
   version: number;
   exportedAt: string;
   businessName: string;
+  /** Shop details for statements and receipts; absent in files made before 1.3. */
+  shop?: ShopInfo;
   data: LedgerData;
 }
 
-export function makeBackup(data: LedgerData, businessName: string, now = new Date()): BackupFile {
-  return { app: BACKUP_APP, version: BACKUP_VERSION, exportedAt: now.toISOString(), businessName, data };
+export function makeBackup(data: LedgerData, businessName: string, shop?: ShopInfo, now = new Date()): BackupFile {
+  return { app: BACKUP_APP, version: BACKUP_VERSION, exportedAt: now.toISOString(), businessName, ...(shop ? { shop } : {}), data };
 }
 
 export class BackupError extends Error {}
+
+const SHOP_KEYS = ['name', 'phone', 'address', 'taxOffice', 'taxNumber', 'fax', 'website', 'email'] as const;
+
+/** Keeps only known text fields, so a hand-edited file cannot put odd values into settings. */
+function parseShop(x: unknown): ShopInfo | undefined {
+  if (!isObj(x)) return undefined;
+  const out = {} as ShopInfo;
+  for (const k of SHOP_KEYS) out[k] = isStr(x[k]) ? (x[k] as string) : '';
+  return out;
+}
 
 const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
 const isStr = (x: unknown) => typeof x === 'string';
@@ -57,6 +69,7 @@ export function readBackup(raw: unknown): BackupFile {
     version: raw.version,
     exportedAt: isStr(raw.exportedAt) ? (raw.exportedAt as string) : '',
     businessName: isStr(raw.businessName) ? (raw.businessName as string) : '',
+    shop: parseShop(raw.shop),
     data,
   };
 }

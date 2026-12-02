@@ -53,7 +53,7 @@ export interface ExportInput {
 }
 
 export const PRODUCT_HEADER = ['Ürün adı', 'Grup', 'Birim', 'Fiyat (₺)', 'Kod', 'Not'];
-export const PARTY_HEADER = ['Adı', 'Tür', 'Telefon', 'Bakiye (₺)', 'Durum', 'Not'];
+export const PARTY_HEADER = ['Adı', 'Tür', 'Telefon', 'Adres', 'Bakiye (₺)', 'Durum', 'Not'];
 const ENTRY_HEADER = ['Tarih', 'Tür', 'Kişi', 'Kategori', 'Ödeme', 'Tutar (₺)', 'Ürünler', 'KDV %', 'Not', 'Durum'];
 
 export function buildWorkbook(input: ExportInput): XLSX.WorkBook {
@@ -81,12 +81,13 @@ export function buildWorkbook(input: ExportInput): XLSX.WorkBook {
           Adı: p.name,
           Tür: p.kind === 'musteri' ? 'Müşteri' : 'Toptancı',
           Telefon: p.phone,
+          Adres: p.address ?? '',
           'Bakiye (₺)': lira(b),
           Durum: b > 0 ? 'Bize borçlu' : b < 0 ? 'Biz borçluyuz' : 'Kapalı',
           Not: p.note,
         };
       });
-    XLSX.utils.book_append_sheet(wb, sheet(rows, PARTY_HEADER, [28, 10, 16, 13, 14, 24], ['Bakiye (₺)']), 'Müşteriler');
+    XLSX.utils.book_append_sheet(wb, sheet(rows, PARTY_HEADER, [28, 10, 16, 32, 13, 14, 24], ['Bakiye (₺)']), 'Müşteriler');
   }
   if (input.entries) {
     const rows = [...input.entries]
@@ -156,6 +157,7 @@ const PARTY_COLS = {
     h.startsWith('firmaad') ||
     h.startsWith('cariad'),
   phone: (h: string) => h.startsWith('telefon') || h === 'tel' || h === 'gsm' || h.startsWith('cep'),
+  address: (h: string) => h.startsWith('adres') || h === 'açıkadres' || h === 'acikadres',
   kind: (h: string) => h === 'tür' || h === 'tur' || h === 'tip' || h === 'türü',
   status: (h: string) => h === 'durum' || h === 'durumu',
   note: (h: string) => h === 'not' || h === 'açıklama' || h === 'aciklama',
@@ -316,7 +318,7 @@ export function planImport(wb: XLSX.WorkBook, ctx: ImportContext): ImportPlan {
         let bal = c.balance !== undefined ? cellMoney(r[c.balance]) ?? 0 : 0;
         const status = c.status !== undefined ? norm(r[c.status]) : '';
         if (bal > 0 && status.includes('bizborçlu')) bal = -bal;
-        const p: Party = { ...base(), name, phone: c.phone !== undefined ? text(r[c.phone]) : '', kind, note: c.note !== undefined ? text(r[c.note]) : '' };
+        const p: Party = { ...base(), name, phone: c.phone !== undefined ? text(r[c.phone]) : '', address: c.address !== undefined ? text(r[c.address]) : '', kind, note: c.note !== undefined ? text(r[c.note]) : '' };
         freshParties.set(key, p);
         if (bal !== 0) {
           plan.openings.push({
@@ -361,8 +363,8 @@ export function templateWorkbook(): XLSX.WorkBook {
   const wb = XLSX.utils.book_new();
   const p = XLSX.utils.aoa_to_sheet([PRODUCT_HEADER, ['Örnek: Vida 4x40 (100 adet)', 'Vida', 'Paket', 85.5, '', '']]);
   p['!cols'] = [34, 16, 9, 13, 16, 24].map((wch) => ({ wch }));
-  const m = XLSX.utils.aoa_to_sheet([PARTY_HEADER, ['Örnek: Ahmet Usta', 'Müşteri', '05xx xxx xx xx', 1250, 'Bize borçlu', '']]);
-  m['!cols'] = [28, 10, 16, 13, 14, 24].map((wch) => ({ wch }));
+  const m = XLSX.utils.aoa_to_sheet([PARTY_HEADER, ['Örnek: Ahmet Usta', 'Müşteri', '05xx xxx xx xx', 'Cumhuriyet Mah. Atatürk Cad. No 5, Merkez', 1250, 'Bize borçlu', '']]);
+  m['!cols'] = [28, 10, 16, 32, 13, 14, 24].map((wch) => ({ wch }));
   XLSX.utils.book_append_sheet(wb, p, 'Ürünler');
   XLSX.utils.book_append_sheet(wb, m, 'Müşteriler');
   return wb;

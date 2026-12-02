@@ -3,7 +3,8 @@ import * as db from './db';
 import { todayISO } from './dates';
 import { newId } from './ids';
 import { accountBalances, isActive, kasaBalance, partyBalances, receivables } from './ledger';
-import type { Account, Category, CategoryKind, Cheque, ChequeStatus, Entry, Kurus, LedgerData, Party, Product, Settings } from './types';
+import { EMPTY_SHOP } from './documents';
+import type { Account, Category, CategoryKind, Cheque, ChequeStatus, Entry, Kurus, LedgerData, Party, Product, Settings, ShopInfo } from './types';
 
 export const DEFAULT_SETTINGS: Settings = {
   businessName: '',
@@ -13,6 +14,7 @@ export const DEFAULT_SETTINGS: Settings = {
   pinSalt: null,
   lastBackupAt: null,
   onboarded: false,
+  shop: EMPTY_SHOP,
 };
 
 const DEFAULT_CATEGORIES: [string, CategoryKind][] = [
@@ -177,7 +179,7 @@ export async function init() {
     categories: cats,
     products: data.products,
     accounts: data.accounts,
-    settings: { ...DEFAULT_SETTINGS, ...(data.settings ?? {}) },
+    settings: { ...DEFAULT_SETTINGS, ...(data.settings ?? {}), shop: { ...EMPTY_SHOP, ...(data.settings?.shop ?? {}) } },
     ready: true,
     today: todayISO(),
   });
@@ -397,8 +399,13 @@ export function snapshot(): LedgerData {
 }
 
 /** Replaces everything on the phone with `data`. Keeps this phone's PIN, text size and theme. */
-export async function replaceData(data: LedgerData, businessName?: string) {
-  const settings: Settings = { ...state.settings, businessName: businessName ?? state.settings.businessName, onboarded: true };
+export async function replaceData(data: LedgerData, businessName?: string, shop?: ShopInfo) {
+  const settings: Settings = {
+    ...state.settings,
+    businessName: businessName ?? state.settings.businessName,
+    shop: shop ? { ...EMPTY_SHOP, ...shop } : state.settings.shop,
+    onboarded: true,
+  };
   await db.replaceAll(data, settings);
   set({ ...data, settings });
 }

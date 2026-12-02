@@ -363,3 +363,18 @@ export function topProducts(entries: Entry[], from: ISODate, to: ISODate, limit 
 export function formatQty(q: number): string {
   return (Math.round(q * 1000) / 1000).toLocaleString('tr-TR', { maximumFractionDigits: 3 });
 }
+
+/* ── Barcodes ──────────────────────────────────────────── */
+
+/** Same barcode read as UPC-A or EAN-13 differs only by leading zeros, so numeric codes compare without them. */
+const barcodeKey = (s: string) => {
+  const t = s.trim().replace(/\s+/g, '');
+  return /^\d+$/.test(t) ? t.replace(/^0+/, '') : t.toLocaleUpperCase('tr-TR');
+};
+
+/** The product with this code or barcode, if any. */
+export function findByBarcode<P extends { code: string }>(products: P[], scanned: string): P | undefined {
+  const k = barcodeKey(scanned);
+  if (!k) return undefined;
+  return products.find((p) => p.code.trim() !== '' && barcodeKey(p.code) === k);
+}

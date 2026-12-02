@@ -5,21 +5,25 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Btn, Input } from './components';
 import { radius, space, trUpper, useTheme } from './theme';
 
-/* ── Snackbar (Material transient feedback, with one action) ── */
+/* ── Snackbar (Material transient feedback, with one or two actions) ── */
 
+interface SnackAction {
+  label: string;
+  run: () => void;
+}
 interface Snack {
   id: number;
   text: string;
-  action?: { label: string; run: () => void };
+  actions: SnackAction[];
 }
 let snack: Snack | null = null;
 let snackTimer: ReturnType<typeof setTimeout> | undefined;
 const snackListeners = new Set<() => void>();
 const emitSnack = () => snackListeners.forEach((l) => l());
 
-export function toast(text: string, action?: Snack['action'], ms = 5000) {
+export function toast(text: string, action?: SnackAction | SnackAction[], ms = 5000) {
   clearTimeout(snackTimer);
-  snack = { id: Date.now(), text, action };
+  snack = { id: Date.now(), text, actions: action ? (Array.isArray(action) ? action : [action]) : [] };
   emitSnack();
   snackTimer = setTimeout(() => {
     snack = null;
@@ -60,20 +64,21 @@ export function SnackHost() {
         style={[styles.snack, { backgroundColor: c.snack, marginBottom: Math.max(snackLift, insets.bottom) + space.s3, shadowColor: c.shadow }]}
       >
         <Text style={[type.bodyStrong, { color: c.onSnack, flex: 1 }]}>{s.text}</Text>
-        {s.action && (
+        {s.actions.map((a) => (
           <Pressable
+            key={a.label}
             accessibilityRole="button"
             onPress={() => {
-              s.action!.run();
+              a.run();
               snack = null;
               emitSnack();
             }}
             android_ripple={{ color: 'rgba(255,255,255,0.15)' }}
             style={styles.snackAction}
           >
-            <Text style={[type.label, { color: c.snackAction }]}>{trUpper(s.action.label)}</Text>
+            <Text style={[type.label, { color: c.snackAction }]}>{trUpper(a.label)}</Text>
           </Pressable>
-        )}
+        ))}
       </View>
     </View>
   );

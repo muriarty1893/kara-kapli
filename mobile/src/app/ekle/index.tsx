@@ -34,6 +34,7 @@ export default function AddChooser() {
   );
   return (
     <Screen header={<TopBar title="Ne yazalım?" back />}>
+      {other('Sesle yaz', 'Söyleyin, form kendiliğinden dolsun', 'microphone', '/sesle')}
       <Section title="Satış">
         <View style={{ gap: space.s3 }}>
           {other('Satış yap', 'Üründen seç, peşin ya da veresiye', 'cart-outline', '/satis')}

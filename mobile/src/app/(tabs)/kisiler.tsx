@@ -72,7 +72,7 @@ export default function Parties() {
       L.activeParties
         .filter((p) => shownKind === 'hepsi' || p.kind === shownKind)
         .filter((p) => shownOpen === 'herkes' || (L.balances.get(p.id) ?? 0) !== 0)
-        .filter((p) => !needle || p.name.toLocaleLowerCase('tr-TR').includes(needle) || p.phone.replace(/\s/g, '').includes(needle.replace(/\s/g, '')))
+        .filter((p) => !needle || p.name.toLocaleLowerCase('tr-TR').includes(needle) || (p.address ?? '').toLocaleLowerCase('tr-TR').includes(needle) || p.phone.replace(/\s/g, '').includes(needle.replace(/\s/g, '')))
         // whoever has an open balance comes first, largest first
         .sort((a, b) => Math.abs(L.balances.get(b.id) ?? 0) - Math.abs(L.balances.get(a.id) ?? 0) || a.name.localeCompare(b.name, 'tr')),
     [L.activeParties, shownKind, needle, L.balances, shownOpen],

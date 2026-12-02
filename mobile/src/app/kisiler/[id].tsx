@@ -96,6 +96,8 @@ export default function PartyDetail() {
         )}
       </View>
 
+      <Btn label="Hesap ekstresi gönder" icon="file-document-outline" variant="outline" onPress={() => router.push(`/belge?tur=ekstre&kisi=${p.id}`)} />
+
       {p.phone ? (
         <View style={{ gap: space.s2 }}>
           <View style={{ flexDirection: 'row', gap: space.s3 }}>
@@ -115,6 +117,8 @@ export default function PartyDetail() {
       ) : (
         <MoreLink label="Telefon numarası ekleyin" onPress={() => router.push(`/kisiler/form?id=${p.id}`)} />
       )}
+
+      {p.address ? <Text style={[type.body, { color: c.ink2, paddingHorizontal: space.s1 }]}>{p.address}</Text> : null}
 
       {p.note ? <Text style={[type.body, { color: c.ink2, paddingHorizontal: space.s1 }]}>{p.note}</Text> : null}
 
