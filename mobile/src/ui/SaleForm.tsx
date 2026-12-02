@@ -5,8 +5,10 @@ import { addDays, formatDate } from '../lib/dates';
 import { unitLabel } from '../lib/excel';
 import { router } from 'expo-router';
 import { canReceipt, PAID_AT_SALE_NOTE } from '../lib/documents';
+import { parseSpoken, spokenItems, spokenPay } from '../lib/voice';
 import { BarcodeScanner } from './BarcodeScanner';
 import { ReceiptBtn } from './DocumentView';
+import { VoiceBtn } from './VoiceBtn';
 import { findByBarcode, formatQty, itemsTotal, lineTotal } from '../lib/ledger';
 import { formatTL, parseAmount, toInputValue } from '../lib/money';
 import { cancelEntry, restoreEntry, saveEntry, useLedger } from '../lib/store';
@@ -262,6 +264,37 @@ export function SaleForm(props: { id?: string; partyId?: string | null }) {
     goBack();
   };
 
+  /** Puts the spoken products in the cart and sets the customer; he checks and saves himself. */
+  const fillFromVoice = (said: string) => {
+    const items = spokenItems(said, L.activeProducts);
+    const d = parseSpoken(said, L.activeParties.filter((p) => p.kind === 'musteri'));
+    const how = spokenPay(said);
+    const got: string[] = [];
+    if (items.length) {
+      const picked = items.map((it) => ({ ...it, p: L.activeProducts.find((x) => x.id === it.productId)! }));
+      picked.forEach(({ qty, p }) => got.push(`${formatQty(qty)} ${p.name}`));
+      setLines((ls) => {
+        const next = ls.slice();
+        for (const { qty, p } of picked) {
+          const i = next.findIndex((l) => l.productId === p.id);
+          if (i >= 0) next[i] = { ...next[i], qty: next[i].qty + qty };
+          else next.push({ key: newKey(), productId: p.id, name: p.name, qty, unit: p.unit, unitPrice: p.price });
+        }
+        return next;
+      });
+    } else if (d.amount) {
+      // No product named: the amount goes in as one line, like the "Listede olmayan" box.
+      setLines((ls) => [...ls, { key: newKey(), productId: null, name: 'Diğer', qty: 1, unit: 'adet', unitPrice: d.amount! }]);
+      got.push(formatTL(d.amount, true));
+    }
+    if (d.partyId) {
+      setPartyId(d.partyId);
+      if (how !== 'pesin') setPay('veresiye');
+      got.push(`${L.partyById.get(d.partyId)?.name} (veresiye)`);
+    } else if (how) setPay(how);
+    toast(got.length ? `Eklendi: ${got.join(', ')}. Kontrol edip kaydedin.` : `“${said}” anlaşılamadı. Ürünlere dokunarak ekleyin.`, undefined, 6000);
+  };
+
   const footer = isVoid ? (
     <Btn
       label="Kaydı geri yükle"
@@ -273,13 +306,17 @@ export function SaleForm(props: { id?: string; partyId?: string | null }) {
       }}
     />
   ) : (
-    <Btn
-      variant="green"
-      icon="check"
-      label={total > 0 ? `${existing ? 'Kaydet' : 'Satışı kaydet'} · ${formatTL(total, true)}` : existing ? 'Değişikliği kaydet' : 'Satışı kaydet'}
-      disabled={saving}
-      onPress={submit}
-    />
+    <View style={{ flexDirection: 'row', gap: space.s3 }}>
+      {!existing && <VoiceBtn prompt="Örn. “İki silikon, bir vida, Ahmet’e veresiye”" onText={fillFromVoice} />}
+      <Btn
+        variant="green"
+        icon="check"
+        style={{ flex: 1 }}
+        label={total > 0 ? `Kaydet · ${formatTL(total, true)}` : existing ? 'Değişikliği kaydet' : 'Satışı kaydet'}
+        disabled={saving}
+        onPress={submit}
+      />
+    </View>
   );
 
   return (
@@ -320,7 +357,7 @@ export function SaleForm(props: { id?: string; partyId?: string | null }) {
       </Plate>
 
       <Field label="Ürün seç">
-        {L.activeProducts.length > 0 && !isVoid && (
+        {L.activeProducts.some((p) => p.code.trim() !== '') && !isVoid && (
           <Btn label="Barkod okut" icon="barcode-scan" variant="outline" onPress={() => setScanning(true)} />
         )}
         {scanning && (

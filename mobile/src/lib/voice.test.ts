@@ -68,3 +68,28 @@ describe('whole sentence', () => {
   });
   it('uses the kind shared by all candidates', () => expect(parseSpoken('Mehmetten 100 lira aldım', people)).toMatchObject({ type: 'tahsilat', partyId: null }));
 });
+
+describe('sale by voice', async () => {
+  const { spokenItems, spokenPay } = await import('./voice');
+  const products = [
+    { id: 'sil', name: 'Silikon şeffaf' },
+    { id: 'v5', name: 'Vida 5x60 (100’lü)' },
+    { id: 'v4', name: 'Vida 4x40 (100’lü)' },
+    { id: 'pb', name: 'Plastik boya 2,5 lt' },
+    { id: 'cv', name: 'Çivi 5 cm' },
+    { id: 'tb', name: 'Teflon bant' },
+  ];
+  it('reads quantities said before each product', () => {
+    expect(spokenItems('iki silikon bir plastik boya', products)).toEqual([{ productId: 'sil', qty: 2 }, { productId: 'pb', qty: 1 }]);
+    expect(spokenItems('3 paket teflon bant ve 1,5 kilo çivi', products)).toEqual([{ productId: 'tb', qty: 3 }, { productId: 'cv', qty: 1.5 }]);
+    expect(spokenItems('yarım kilo çivi', products)).toEqual([{ productId: 'cv', qty: 0.5 }]);
+    expect(spokenItems('silikon', products)).toEqual([{ productId: 'sil', qty: 1 }]);
+  });
+  it('adds up a product said twice', () => expect(spokenItems('bir silikon bir de iki silikon', products)).toEqual([{ productId: 'sil', qty: 3 }]));
+  it('does not count a person or the words around it as products', () => expect(spokenItems("Ahmet'e iki silikon veresiye", products)).toEqual([{ productId: 'sil', qty: 2 }]));
+  it('reads how it was paid', () => {
+    expect(spokenPay('ahmete veresiye')).toBe('veresiye');
+    expect(spokenPay('peşin sattım')).toBe('pesin');
+    expect(spokenPay('iki silikon')).toBeNull();
+  });
+});

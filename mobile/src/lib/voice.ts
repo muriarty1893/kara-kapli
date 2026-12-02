@@ -155,3 +155,79 @@ export function parseSpoken(text: string, parties: Party[]): SpokenDraft {
   const kind = party?.kind ?? (kinds.size === 1 ? ([...kinds][0] ?? null) : null);
   return { type: spokenType(text, kind), amount: spokenAmount(text), partyId: best, candidates };
 }
+
+/* ── Sale by voice: "iki silikon bir vida, Ahmet'e veresiye" ── */
+
+const UNIT_WORDS = new Set(['adet', 'tane', 'paket', 'kilo', 'kg', 'gram', 'metre', 'm', 'litre', 'lt', 'koli', 'kutu', 'top', 'rulo']);
+
+/** A quantity spoken right before a product: "2", "1,5", "iki", "yarım", "bir buçuk". */
+function quantityBefore(tokens: string[], at: number): number | null {
+  let j = at - 1;
+  while (j >= 0 && UNIT_WORDS.has(tokens[j])) j--;
+  if (j < 0) return null;
+  if (tokens[j] === 'yarım' || tokens[j] === 'yarim') return 0.5;
+  const digits = /^(\d+)(?:,(\d+))?$/.exec(tokens[j]);
+  if (digits) return Number(`${digits[1]}.${digits[2] ?? 0}`);
+  // Walk back over number words ("iki yüz", "bir buçuk") and read them forwards.
+  let k = j;
+  while (k >= 0 && splitNumberWord(tokens[k])) k--;
+  if (k === j) return null;
+  const words = tokens.slice(k + 1, j + 1);
+  if (words.length === 1 && words[0] === 'bir') return 1;
+  const w = wordsAmount(words, 0);
+  return w ? w.value / 100 : null;
+}
+
+/** Words of a product name worth listening for: no sizes, counts or units. */
+const nameWords = (name: string) =>
+  norm(name)
+    .split(' ')
+    .filter((w) => w.length >= 3 && !/\d/.test(w) && !UNIT_WORDS.has(w));
+
+export interface SpokenItem {
+  productId: string;
+  qty: number;
+}
+
+/**
+ * Products named in the sentence, each with the quantity said before it (1 if none).
+ * When several products share the words heard, the one matching most of its name wins.
+ */
+export function spokenItems<P extends { id: string; name: string }>(text: string, products: P[]): SpokenItem[] {
+  const tokens = norm(text).split(' ');
+  const words = products.map((p) => ({ p, words: nameWords(p.name) })).filter((x) => x.words.length);
+  const out: SpokenItem[] = [];
+  const used = new Set<number>();
+  for (let i = 0; i < tokens.length; i++) {
+    if (used.has(i)) continue;
+    let best: { p: P; hits: number; full: boolean; span: number[] } | null = null;
+    for (const { p, words: ws } of words) {
+      if (!tokenMatches(tokens[i], ws[0]) && !ws.some((w) => tokenMatches(tokens[i], w))) continue;
+      // Count name words heard within the next few tokens.
+      const span: number[] = [];
+      for (const w of ws) {
+        const k = tokens.findIndex((t, idx) => idx >= i && idx <= i + 4 && !used.has(idx) && tokenMatches(t, w));
+        if (k >= 0) span.push(k);
+      }
+      if (!span.includes(i)) continue;
+      const hits = span.length;
+      const full = hits === ws.length;
+      if (!best || hits > best.hits || (hits === best.hits && full && !best.full)) best = { p, hits, full, span };
+    }
+    if (!best) continue;
+    best.span.forEach((k) => used.add(k));
+    const qty = quantityBefore(tokens, i) ?? 1;
+    const prev = out.find((x) => x.productId === best!.p.id);
+    if (prev) prev.qty += qty;
+    else out.push({ productId: best.p.id, qty });
+  }
+  return out;
+}
+
+/** "peşin" / "veresiye" if he said how it was paid. */
+export function spokenPay(text: string): 'pesin' | 'veresiye' | null {
+  const t = norm(text).split(' ');
+  if (has(t, 'veresiye') || (has(t, 'hesabına', 'hesabina', 'deftere') && has(t, 'yaz'))) return 'veresiye';
+  if (has(t, 'peşin', 'pesin', 'nakit')) return 'pesin';
+  return null;
+}

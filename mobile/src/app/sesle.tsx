@@ -1,4 +1,3 @@
-import * as IntentLauncher from 'expo-intent-launcher';
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
@@ -8,8 +7,8 @@ import { useLedger } from '../lib/store';
 import type { EntryType } from '../lib/types';
 import { parseSpoken } from '../lib/voice';
 import { Btn, Chips, Field, Input, Plate, TopBar } from '../ui/components';
-import { toast } from '../ui/feedback';
 import { Screen } from '../ui/shell';
+import { listen } from '../ui/VoiceBtn';
 import { space, useTheme } from '../ui/theme';
 
 const TYPES: EntryType[] = ['tahsilat', 'veresiye', 'gelir', 'odeme', 'alis', 'gider'];
@@ -46,27 +45,11 @@ export default function VoiceScreen() {
     setPartyPick(null);
   };
 
-  const listen = async () => {
+  const listenNow = async () => {
     setListening(true);
-    try {
-      const r = await IntentLauncher.startActivityAsync('android.speech.action.RECOGNIZE_SPEECH', {
-        extra: {
-          'android.speech.extra.LANGUAGE_MODEL': 'free_form',
-          'android.speech.extra.LANGUAGE': 'tr-TR',
-          'android.speech.extra.PROMPT': 'Örn. “Ahmet’ten 500 lira tahsilat”',
-          'android.speech.extra.MAX_RESULTS': 1,
-        },
-      });
-      if (r.resultCode !== IntentLauncher.ResultCode.Success) return;
-      const list = (r.extra as Record<string, unknown> | undefined)?.['android.speech.extra.RESULTS'];
-      const said = Array.isArray(list) ? list[0] : typeof list === 'string' ? list : null;
-      if (typeof said === 'string' && said.trim()) heard(said.trim());
-      else toast('Anlaşılamadı. Bir daha deneyin.');
-    } catch {
-      toast('Bu telefonda ses tanıma açılamadı. Klavyedeki mikrofon tuşuyla yazabilirsiniz.', undefined, 7000);
-    } finally {
-      setListening(false);
-    }
+    const said = await listen('Örn. “Ahmet’ten 500 lira tahsilat”');
+    setListening(false);
+    if (said) heard(said);
   };
 
   const go = () => {
@@ -95,7 +78,7 @@ export default function VoiceScreen() {
         ))}
       </Plate>
 
-      <Btn label={listening ? 'Dinleniyor…' : 'Konuşmak için dokunun'} icon="microphone" big disabled={listening} onPress={() => void listen()} />
+      <Btn label={listening ? 'Dinleniyor…' : 'Konuşmak için dokunun'} icon="microphone" big disabled={listening} onPress={() => void listenNow()} />
 
       <Field label="Anlaşılan" hint="Yanlışsa düzeltebilir ya da klavyeyle yazabilirsiniz.">
         <Input value={text} onChangeText={heard} multiline placeholder="Söyledikleriniz burada görünür" accessibilityLabel="Anlaşılan cümle" />

@@ -5,6 +5,7 @@ import { useMemo, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { addDays, formatDate, fromISO, toISO } from '../lib/dates';
 import { canReceipt } from '../lib/documents';
+import { parseSpoken } from '../lib/voice';
 import { ENTRY_META, entryTone } from '../lib/ledger';
 import { formatSigned, formatTL, kdvOfGross } from '../lib/money';
 import { cancelEntry, restoreEntry, saveEntry, saveParty, useLedger } from '../lib/store';
@@ -13,6 +14,7 @@ import { AmountField, Banner, Btn, Chips, Field, Icon, Input, List, PersonDisc, 
 import { AccountPicker } from './AccountPicker';
 import { confirmDialog, toast } from './feedback';
 import { ReceiptBtn } from './DocumentView';
+import { VoiceBtn } from './VoiceBtn';
 import { Screen } from './shell';
 import { space, useTheme } from './theme';
 
@@ -220,6 +222,22 @@ export function EntryForm(props: { type?: string; id?: string; partyId?: string 
     goBack();
   };
 
+  /** Fills amount and person from a spoken sentence; he checks and saves himself. */
+  const fillFromVoice = (said: string) => {
+    const d = parseSpoken(said, L.activeParties);
+    const p = d.partyId ? L.partyById.get(d.partyId) : undefined;
+    const got: string[] = [];
+    if (d.amount) {
+      setAmount(d.amount);
+      got.push(formatTL(d.amount, true));
+    }
+    if (p && meta?.needsParty) {
+      setPartyId(p.id);
+      got.push(p.name);
+    }
+    toast(got.length ? `Anlaşılan: ${got.join(', ')}. Kontrol edip kaydedin.` : `“${said}” anlaşılamadı. Elle yazın.`, undefined, 6000);
+  };
+
   const footer = isVoid ? (
     <Btn
       label="Kaydı geri yükle"
@@ -231,7 +249,10 @@ export function EntryForm(props: { type?: string; id?: string; partyId?: string 
       }}
     />
   ) : (
-    <Btn label={existing ? 'Değişikliği kaydet' : 'Kaydet'} disabled={saving} onPress={submit} />
+    <View style={{ flexDirection: 'row', gap: space.s3 }}>
+      {!existing && <VoiceBtn prompt="Örn. “Ahmet’ten 500 lira”" onText={fillFromVoice} />}
+      <Btn label={existing ? 'Değişikliği kaydet' : 'Kaydet'} disabled={saving} onPress={submit} style={{ flex: 1 }} />
+    </View>
   );
 
   return (
