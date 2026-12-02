@@ -1,0 +1,19 @@
+name: Feature request
+description: An idea that would make daily bookkeeping easier
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What is hard or slow today?
+      description: Describe the situation at the counter, not the solution yet.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help?
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: How do you handle it now?

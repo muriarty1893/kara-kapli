@@ -1,17 +1,134 @@
-# Kara Kaplı: Dükkân Defteri
+<div align="center">
 
-A Turkish bookkeeping app for a small shop, built for an older user (big text, big buttons, plain Turkish). Everything stays on the phone and works offline.
+<img src="mobile/assets/icon.png" width="96" height="96" alt="Hesap Defteri icon" />
 
-- **`mobile/`**: the native app (React Native + Expo, Android first). **This is the main app.**
-- **`web/`**: the earlier installable web (PWA) version of the same app, kept as a fallback for phones that can't take the APK.
+# Hesap Defteri
+
+**An offline bookkeeping app for small shops, designed for people who don't like apps.**
+
+Big text, big buttons, plain Turkish. Sales, credit accounts (veresiye), collections, cheques and reports, all on the phone with no account and no server.
+
+[![CI](https://github.com/muriarty1893/kara-kapli/actions/workflows/ci.yml/badge.svg)](https://github.com/muriarty1893/kara-kapli/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/muriarty1893/kara-kapli?label=download&color=1d3c8f)](https://github.com/muriarty1893/kara-kapli/releases/latest)
+[![License: MIT](https://img.shields.io/badge/license-MIT-2e7d4f.svg)](LICENSE)
+![Platform: Android](https://img.shields.io/badge/platform-Android-3ddc84?logo=android&logoColor=white)
+![Expo SDK 58](https://img.shields.io/badge/Expo-SDK%2058-000020?logo=expo)
+![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178c6?logo=typescript&logoColor=white)
+
+[Download the APK](https://github.com/muriarty1893/kara-kapli/releases/latest) · [Features](#features) · [Build it yourself](#getting-started) · [Contributing](CONTRIBUTING.md)
+
+</div>
+
+<p align="center">
+  <img src="docs/screenshots/1-home.png" width="19%" alt="Home: receivables, payables, quick actions and till" />
+  <img src="docs/screenshots/2-sale.png" width="19%" alt="Sale: products tapped into a cart" />
+  <img src="docs/screenshots/3-people.png" width="19%" alt="Customers and wholesalers with balances" />
+  <img src="docs/screenshots/4-statement.png" width="19%" alt="Account statement ready to send as PDF or image" />
+  <img src="docs/screenshots/5-reports.png" width="19%" alt="Monthly profit and loss report" />
+</p>
+
+## Why
+
+Most small shops in Turkey (*esnaf*) still keep a paper ledger: who bought on credit, who paid, what is owed to the wholesaler. Accounting software exists, but it speaks double-entry jargon and is built for accountants.
+
+Hesap Defteri was built for one real shopkeeper, the author's father, and is shaped by how he works: standing at the counter, one hand free, in a hurry. That leads to a few rules the whole app follows:
+
+- **The fastest path is the add path.** A sale or a collection takes a few taps, or one sentence spoken aloud.
+- **Nothing is ever lost.** Records are cancelled, not deleted, and stay restorable. Every action can be undone.
+- **No account, no cloud, no tracking.** Data lives in SQLite on the phone. The only network call checks GitHub for a new version.
+- **Legible first.** Large type that follows the phone's font size, 48 dp+ tap targets, amounts also written out in words ("Yalnız bin iki yüz elli lira").
 
 ## Features
 
-- **Kasa**: money in and out (cash/card/bank transfer), with a live till balance split into cash and bank. Opening balance via "Kasa devri".
-- **Veresiye / cari**: customers and suppliers with running balances, credit sales, collections, credit purchases and payments, a statement per person with the running balance, a WhatsApp reminder with a pre-written message, and a call button.
-- **Çek / senet**: received and given cheques and promissory notes with due dates, overdue and due-soon warnings on the home screen, and marking as collected/paid (optionally posts the money to the till), bounced or endorsed.
-- **Raporlar**: monthly and yearly profit/loss, spending and income by category, 12 months on one scale, KDV collected/paid/payable, and CSV export for Excel or an accountant.
-- **KDV hesaplayıcı**: gross ↔ net at 1/10/20%.
-- **Safety**: nothing is deleted. A cancelled record keeps its row under an İPTAL stamp and can be restored. Undo snackbars, backup to a file through the share sheet (WhatsApp/Drive), restore, backup reminders, an optional 4-digit PIN lock.
-- **Comfort**: large type that also follows the phone's font size, plus a "Çok büyük" setting; 48dp+ touch targets; amounts read back in words ("Yalnız bin iki yüz elli lira"); light and dark themes; haptic feedback.
-- Example data on first run, removable in one tap.
+**Daily work**
+- **Sales from a product catalogue**: tap products into a cart, set quantities (including 1.5 kg), take cash, card or bank transfer, or put it on the customer's account.
+- **Credit accounts (cari / veresiye)** for customers and wholesalers: running balances, credit sales, collections, purchases on credit, payments, opening balances.
+- **Voice entry**: say *"İki silikon, bir vida, Ahmet'e veresiye"* or *"Ahmet'ten 500 lira tahsilat"* and the form fills itself for you to check. It uses Android's speech screen, so the app needs no microphone permission.
+- **Cheques and promissory notes (çek / senet)**: due dates, warnings for overdue and due-soon items, collected, bounced or endorsed.
+
+**Documents to send**
+- **Account statement (hesap ekstresi)** for any period, and a **receipt (fiş / tahsilat makbuzu)** for any sale or payment, with the balance before and after.
+- Sent as **PDF or image** straight to WhatsApp, with the shop's name, address and tax details at the top.
+- Clearly marked as informational, not a tax invoice (e-Fatura / e-Arşiv can only be issued through GİB).
+
+**Prices and catalogue**
+- Product groups, codes and barcodes; **barcode scanning** in sales once products have codes.
+- **Quick price updates**: walk through the list and tap +5 % … +100 %; each tap saves and moves on. Bulk raise or discount by group with a preview and one-tap undo.
+- **Excel import and export** for products and customers, including a blank template.
+
+**Reports and safety**
+- Profit and loss by day, week, month and year; cash vs. credit sales; spending by category; KDV (VAT) calculator.
+- WhatsApp payment reminders with a ready-written, polite message.
+- Backup to a single file through the share sheet, restore on a new phone, Android's automatic Google backup, and an optional 4-digit PIN lock.
+- Light and dark themes, haptics, reduced-motion support, and demo data you can clear in one tap.
+
+## Download
+
+Get the latest signed APK from **[Releases](https://github.com/muriarty1893/kara-kapli/releases/latest)** and open it on an Android phone (Android 7+). Once installed, the app shows a **"Yeni sürüm var"** banner whenever a newer release is published, and updates in place without touching your data.
+
+> The interface is in Turkish. The app is built for Turkish small businesses: ₺, `1.234,56` number formatting, `gg.aa.yyyy` dates and 1 / 10 / 20 % KDV.
+
+## Tech stack
+
+| Area | Choice |
+| --- | --- |
+| App | React Native 0.88 with [Expo SDK 58](https://docs.expo.dev/), Expo Router, TypeScript (strict) |
+| Storage | SQLite via `expo-sqlite`; every record has a stable id, timestamps and a soft-delete flag, ready for sync later |
+| Documents | `expo-print` (HTML → PDF), `react-native-view-shot` (image), `expo-sharing` |
+| Input | Android speech recognizer via `expo-intent-launcher`, `expo-camera` barcode scanning |
+| Spreadsheets | SheetJS 0.20.3, vendored from the official CDN build |
+| Tests | Vitest for the ledger, money, backup, Excel, document and voice-parsing logic |
+| Type | Barlow and Barlow Condensed |
+
+## Getting started
+
+Requirements: Node 22+, and for device builds a JDK 21 and the Android SDK.
+
+```bash
+git clone https://github.com/muriarty1893/kara-kapli.git
+cd kara-kapli/mobile
+npm ci
+npm test            # unit tests
+npm run typecheck   # TypeScript
+npx expo run:android  # build and run on a connected phone or emulator
+```
+
+Release builds are signed with a key kept outside the repo, at `~/.config/karakapli-signing/signing.properties` (see [`plugins/withReleaseSigning.js`](mobile/plugins/withReleaseSigning.js)). Without that file, release builds stop instead of silently using the debug key. `scripts/release.sh` builds a signed APK and publishes it as a GitHub release, which the in-app updater picks up.
+
+## Project structure
+
+```
+mobile/                 the app (main product)
+├── src/app/            screens (Expo Router: one file per route)
+├── src/lib/            pure logic: ledger, money, dates, documents, voice parsing, Excel, backup, store
+├── src/ui/             shared components, theme, forms, document views
+├── plugins/            Expo config plugins (release signing, nav bar contrast)
+└── scripts/            release and emulator helpers
+web/                    the earlier offline PWA version (Preact), kept as a fallback
+docs/screenshots/       images used in this README
+```
+
+Most of the logic lives in `src/lib` as plain functions with no React Native imports, so it is unit-tested with Vitest and runs anywhere.
+
+## Privacy
+
+There is no backend. Records, customers and settings stay on the device in SQLite. The app talks to the internet only to check `api.github.com` for a newer release. Backups leave the phone only when you send the file yourself, or through Android's own Google backup if you have it turned on.
+
+## Roadmap
+
+- Over-the-air updates for changes that don't need a new APK
+- Stock tracking on top of the product catalogue
+- Optional sync between two phones
+- iOS build
+
+Ideas and bug reports are welcome in [Issues](https://github.com/muriarty1893/kara-kapli/issues).
+
+## Contributing
+
+Contributions are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) first; the short version is: keep it simple for the person at the counter, keep logic in `src/lib` with tests, and keep the UI text in plain Turkish.
+
+## License
+
+[MIT](LICENSE) © 2026 Murat Eker
+
+<sub>The project started as *Kara Kaplı* ("black-covered", after the classic shop ledger), which is why the repository and package ids still carry that name.</sub>
