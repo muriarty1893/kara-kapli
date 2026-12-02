@@ -2,7 +2,7 @@
   "expo": {
     "name": "Kara Kaplı",
     "slug": "kara-kapli",
-    "version": "1.2.0",
+    "version": "1.2.1",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -12,7 +12,7 @@
     },
     "android": {
       "package": "com.karakapli.defter",
-      "versionCode": 4,
+      "versionCode": 5,
       "adaptiveIcon": {
         "backgroundColor": "#1d3c8f",
         "foregroundImage": "./assets/android-icon-foreground.png",
