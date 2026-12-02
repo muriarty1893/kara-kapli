@@ -1,5 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react';
-import { AppState, Text } from 'react-native';
+import { AppState } from 'react-native';
 import { checkForUpdate, downloadAndInstall, type AvailableUpdate } from '../lib/update';
 import { Banner, Btn } from './components';
 import { confirmDialog, toast } from './feedback';
@@ -35,12 +35,11 @@ export async function installUpdate(u: AvailableUpdate) {
   if (st.progress !== null) return;
   const ok = await confirmDialog({
     title: `${u.version} yüklensin mi?`,
-    body: (
-      <Text style={{ fontFamily: 'Barlow_400Regular', fontSize: 18, lineHeight: 26 }}>
-        {u.notes ? `${u.notes}\n\n` : ''}
-        {u.sizeMb ? `İndirme yaklaşık ${u.sizeMb} MB. ` : ''}Kayıtlarınız silinmez. İndirince telefon “Yükle” diye soracak; ilk seferde “Bu kaynağa izin ver” demeniz gerekebilir.
-      </Text>
-    ),
+    // A plain string: the dialog gives it the theme's text colour (a bare <Text> stayed black in dark mode).
+    body:
+      (u.notes ? `${u.notes}\n\n` : '') +
+      (u.sizeMb ? `İndirme yaklaşık ${u.sizeMb} MB. ` : '') +
+      'Kayıtlarınız silinmez. İndirince telefon “Yükle” diye soracak; ilk seferde “Bu kaynağa izin ver” demeniz gerekebilir.',
     confirm: 'İndir ve yükle',
   });
   if (!ok) return;

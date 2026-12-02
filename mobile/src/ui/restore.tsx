@@ -1,4 +1,3 @@
-import { Text } from 'react-native';
 import { BackupError, readBackup } from '../lib/backup';
 import { formatDate } from '../lib/dates';
 import { pickTextFile } from '../lib/files';
@@ -25,12 +24,9 @@ export async function restoreFromPicker(replacing: boolean): Promise<boolean> {
   const when = parsed.exportedAt ? formatDate(parsed.exportedAt.slice(0, 10)) : 'bilinmeyen bir tarihte';
   const ok = await confirmDialog({
     title: 'Yedek geri yüklensin mi?',
-    body: (
-      <Text style={{ fontFamily: 'Barlow_400Regular', fontSize: 18, lineHeight: 26 }}>
-        Bu yedek {when} alınmış. İçinde {parsed.data.entries.length} işlem, {parsed.data.parties.length} kişi ve {parsed.data.products.length} ürün var.
-        {replacing ? ' Telefondaki şu anki kayıtların yerine geçecek.' : ''}
-      </Text>
-    ),
+    body:
+      `Bu yedek ${when} alınmış. İçinde ${parsed.data.entries.length} işlem, ${parsed.data.parties.length} kişi ve ${parsed.data.products.length} ürün var.` +
+      (replacing ? ' Telefondaki şu anki kayıtların yerine geçecek.' : ''),
     confirm: 'Geri yükle',
     danger: replacing,
   });

@@ -1,4 +1,3 @@
-import { Text } from 'react-native';
 import { todayISO } from '../lib/dates';
 import { buildWorkbook, ImportError, planImport, readWorkbook, templateWorkbook, workbookToBase64, type ExportInput } from '../lib/excel';
 import { pickSpreadsheet, shareBase64, XLSX_MIME } from '../lib/files';
@@ -78,7 +77,7 @@ export async function importFromExcel(): Promise<boolean> {
   }
   const ok = await confirmDialog({
     title: 'Excel’den yüklensin mi?',
-    body: <Text style={{ fontFamily: 'Barlow_400Regular', fontSize: 18, lineHeight: 26 }}>{lines.join('\n')}</Text>,
+    body: lines.join('\n'),
     confirm: 'Yükle',
   });
   if (!ok) return false;
