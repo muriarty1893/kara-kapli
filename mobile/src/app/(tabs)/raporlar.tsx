@@ -2,7 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { addDays, formatDate, MONTHS, MONTHS_SHORT, monthRange, weekRange, WEEKDAYS, fromISO } from '../../lib/dates';
-import { byCategory, formatQty, kdvSummary, periodTotals, salesBreakdown, topProducts, yearSeries, type CategorySlice } from '../../lib/ledger';
+import { byCategory, formatQty, grossProfit, kdvSummary, periodTotals, salesBreakdown, topProducts, yearSeries, type CategorySlice } from '../../lib/ledger';
 import { unitLabel } from '../../lib/excel';
 import { formatTL } from '../../lib/money';
 import { useLedger } from '../../lib/store';
@@ -92,12 +92,13 @@ export default function Reports() {
           : isMonth
             ? monthRange(cur.y, cur.m)
             : [`${cur.y}-01-01`, `${cur.y}-12-31`];
-  // Seven passes over every record: worked out once per period, not on every tap.
-  const { totals, sales, best, expense, income, kdv } = useMemo(() => {
+  // Eight passes over every record: worked out once per period, not on every tap.
+  const { totals, sales, profit, best, expense, income, kdv } = useMemo(() => {
     const cats = [...L.categoryById.values()];
     return {
       totals: periodTotals(L.entries, from, to),
       sales: salesBreakdown(L.entries, from, to),
+      profit: grossProfit(L.entries, from, to),
       best: topProducts(L.entries, from, to, 8),
       expense: byCategory(L.entries, cats, from, to, 'gider'),
       income: byCategory(L.entries, cats, from, to, 'gelir'),
@@ -220,6 +221,32 @@ export default function Reports() {
             />
           </Section>
 
+          {profit.revenue > 0 ? (
+            <Section title="Satışlardan kâr">
+              <Board
+                rows={[
+                  { label: 'Satış', value: formatTL(profit.revenue) },
+                  { label: 'Malın geliş fiyatı', value: `−${formatTL(profit.cost)}`, color: c.red },
+                ]}
+                total={{
+                  label: profit.profit >= 0 ? `Kâr (satışın %${Math.round((profit.profit / profit.revenue) * 100)}’i)` : 'Zarar',
+                  value: `${profit.profit < 0 ? '−' : ''}${formatTL(Math.abs(profit.profit))}`,
+                  color: profit.profit >= 0 ? c.green : c.red,
+                }}
+              />
+              <Text style={[type.bodySmall, { color: c.ink3, paddingHorizontal: space.s1 }]}>
+                Satılan malın kârı; kira, elektrik gibi giderler düşülmeden.
+                {profit.unknown > 0 ? ` Geliş fiyatı bilinmeyen ${formatTL(profit.unknown)} satış hesaba katılmadı.` : ''}
+              </Text>
+            </Section>
+          ) : (
+            sales.cash + sales.credit > 0 && (
+              <Text style={[type.bodySmall, { color: c.ink3, paddingHorizontal: space.s1 }]}>
+                Satışlardan kârı görmek için ürünlere geliş fiyatı yazın. Bundan sonraki satışlarda kâr burada çıkar.
+              </Text>
+            )
+          )}
+
           {best.length > 0 && (
             <Section title="En çok satanlar">
               <List>
@@ -227,7 +254,7 @@ export default function Reports() {
                   <Row
                     key={b.key}
                     title={`${i + 1}. ${b.name}`}
-                    sub={`${formatQty(b.qty)} ${unitLabel(b.unit)}`}
+                    sub={[`${formatQty(b.qty)} ${unitLabel(b.unit)}`, b.profit !== null && `${b.profit >= 0 ? 'Kâr' : 'Zarar'} ${formatTL(Math.abs(b.profit))}`].filter(Boolean).join(' · ')}
                     trailing={<Text style={[type.bodyStrong, { color: c.ink, fontVariant: ['tabular-nums'] }]}>{formatTL(b.total)}</Text>}
                   />
                 ))}

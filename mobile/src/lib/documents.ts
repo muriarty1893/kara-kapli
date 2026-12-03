@@ -4,10 +4,10 @@
  * Each document is built once as plain data, then drawn twice: as HTML for the PDF (expo-print)
  * and as a React Native view for the image. Neither is a tax document; the footer says so.
  */
-import { formatDateNumeric } from './dates';
+import { formatDateNumeric, toISO } from './dates';
 import { formatQty, isActive, partyEffect, statement } from './ledger';
 import { amountToWordsTR, formatTL } from './money';
-import type { Entry, ISODate, Kurus, Party, ShopInfo } from './types';
+import type { Entry, ISODate, Kurus, Party, Product, ShopInfo } from './types';
 
 export const EMPTY_SHOP: ShopInfo = { name: '', phone: '', address: '', taxOffice: '', taxNumber: '', fax: '', website: '', email: '' };
 
@@ -248,6 +248,56 @@ export function buildReceipt(opts: {
 /** A balance on a receipt, in words addressed to the person reading it. */
 export const receiptBalanceText = (b: Kurus) => (b > 0 ? `${docTL(b)} borcunuz var` : b < 0 ? `${docTL(-b)} alacağınız var` : 'Borcunuz yok');
 
+/* ── Catalogue ─────────────────────────────────────────── */
+
+/**
+ * One product as a customer sees it. Built field by field on purpose: the cost (geliş fiyatı)
+ * must never reach a catalogue, so it is not copied from the product.
+ */
+export interface CatalogItem {
+  name: string;
+  unit: string;
+  price: Kurus;
+}
+
+export interface CatalogDoc {
+  shop: string[];
+  /** Null when the products have no groups: one plain list. */
+  sections: { group: string | null; items: CatalogItem[] }[];
+  count: number;
+  issuedAt: Date;
+}
+
+/** Products not in any group are listed last, under this heading. */
+export const CATALOG_OTHER = 'Diğer';
+
+export function buildCatalog(opts: {
+  products: Product[];
+  shop: ShopInfo;
+  ownerName: string;
+  /** Only this group, or every product when null. */
+  group: string | null;
+  unitLabel: (u: string) => string;
+  now?: Date;
+}): CatalogDoc {
+  const list = opts.products.filter((p) => p.deletedAt === null && (opts.group === null || p.group.trim() === opts.group));
+  const byGroup = new Map<string, CatalogItem[]>();
+  for (const p of list) {
+    const g = p.group.trim();
+    const items = byGroup.get(g) ?? [];
+    items.push({ name: p.name, unit: opts.unitLabel(p.unit), price: p.price });
+    byGroup.set(g, items);
+  }
+  const named = [...byGroup.keys()].filter(Boolean).sort((a, b) => a.localeCompare(b, 'tr'));
+  const sorted = (items: CatalogItem[]) => items.sort((a, b) => a.name.localeCompare(b.name, 'tr'));
+  const sections = named.map((g) => ({ group: g as string | null, items: sorted(byGroup.get(g)!) }));
+  const loose = byGroup.get('');
+  if (loose) sections.push({ group: named.length ? CATALOG_OTHER : null, items: sorted(loose) });
+  return { shop: shopLines(opts.shop, opts.ownerName), sections, count: list.length, issuedAt: opts.now ?? new Date() };
+}
+
+export const catalogNote = (d: Date) => `Fiyatlar ${formatDateNumeric(toISO(d))} tarihlidir, önceden haber verilmeden değişebilir.`;
+
 /* ── HTML for the PDF ──────────────────────────────────── */
 
 export const escapeHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -348,6 +398,31 @@ export function receiptHtml(d: ReceiptDoc): string {
     <div class="foot">${escapeHtml(issuedText(d.issuedAt))} · ${escapeHtml(NOT_A_TAX_DOCUMENT)}</div>
   `,
     'body { font-size: 10.5pt; } .shop .name { font-size: 14pt; }',
+  );
+}
+
+export function catalogHtml(d: CatalogDoc): string {
+  const sections = d.sections
+    .map(
+      (sec) => `
+      ${sec.group ? `<h2>${escapeHtml(sec.group)}</h2>` : ''}
+      <table>
+        <thead><tr><th>Ürün</th><th class="num" style="width:120px">Fiyat</th><th style="width:70px">Birim</th></tr></thead>
+        <tbody>${sec.items
+          .map((i) => `<tr><td>${escapeHtml(i.name)}</td><td class="num"><b>${docTL(i.price)}</b></td><td class="muted">/ ${escapeHtml(i.unit)}</td></tr>`)
+          .join('')}</tbody>
+      </table>`,
+    )
+    .join('');
+  return page(
+    `
+    ${shopHtml(d.shop)}
+    <h1>FİYAT LİSTESİ</h1>
+    <div class="meta">${d.count} ürün · ${escapeHtml(catalogNote(d.issuedAt))}</div>
+    ${sections || '<div class="meta">Listede ürün yok.</div>'}
+    <div class="foot">${escapeHtml(issuedText(d.issuedAt))}</div>
+  `,
+    'h2 { font-size: 12pt; color: #1d3c8f; margin: 16px 0 4px; break-after: avoid; } tr { break-inside: avoid; }',
   );
 }
 

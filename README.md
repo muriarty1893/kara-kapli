@@ -47,17 +47,19 @@ Hesap Defteri was built for one real shopkeeper, the author's father, and is sha
 - **Cheques and promissory notes (çek / senet)**: due dates, warnings for overdue and due-soon items, collected, bounced or endorsed.
 
 **Documents to send**
+- **Price list (katalog)** for customers: product names and selling prices, grouped, for all products or one group. Cost prices are never on it.
 - **Account statement (hesap ekstresi)** for any period, and a **receipt (fiş / tahsilat makbuzu)** for any sale or payment, with the balance before and after.
 - Sent as **PDF or image** straight to WhatsApp, with the shop's name, address and tax details at the top.
 - Clearly marked as informational, not a tax invoice (e-Fatura / e-Arşiv can only be issued through GİB).
 
 **Prices and catalogue**
 - Product groups, codes and barcodes; **barcode scanning** in sales once products have codes.
-- **Quick price updates**: walk through the list and tap +5 % … +100 %; each tap saves and moves on. Bulk raise or discount by group with a preview and one-tap undo.
-- **Excel import and export** for products and customers, including a blank template.
+- **Cost price (geliş fiyatı)** next to the selling price, with the margin shown. Private: it never appears on a catalogue, receipt or statement.
+- **Quick price updates**: walk through the list and tap +5 % … +100 %; each tap saves and moves on. Bulk raise or discount by group with a preview and one-tap undo. Both work on the selling price, the cost price, or both.
+- **Excel import and export** for products (with cost prices) and customers, including a blank template.
 
 **Reports and safety**
-- Profit and loss by day, week, month and year; cash vs. credit sales; spending by category; KDV (VAT) calculator.
+- Profit and loss by day, week, month and year; **profit on goods sold**, from the cost saved with each sale line; profit per best-selling product; cash vs. credit sales; spending by category; KDV (VAT) calculator.
 - WhatsApp payment reminders with a ready-written, polite message.
 - Backup to a single file through the share sheet, restore on a new phone, Android's automatic Google backup, and an optional 4-digit PIN lock.
 - Light and dark themes, haptics, reduced-motion support, and demo data you can clear in one tap.

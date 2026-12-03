@@ -18,7 +18,7 @@ const ProductRow = memo(function ProductRow({ product: p }: { product: Product }
       onPress={() => router.push(`/urunler/fiyat?id=${p.id}`)}
       leading={<Disc icon="tag-outline" tone="cobalt" />}
       title={p.name}
-      sub={[p.group, p.code].filter(Boolean).join(' · ') || undefined}
+      sub={[p.group, p.code, p.cost ? `Geliş ${formatTL(p.cost, p.cost % 100 !== 0)}` : ''].filter(Boolean).join(' · ') || undefined}
       accessibilityLabel={`${p.name}, ${formatTL(p.price, true)} ${unitLabel(p.unit)} başına. Fiyatı değiştir.`}
       trailing={
         <>
@@ -86,6 +86,13 @@ export default function Products() {
             />
             <Btn label="Toplu zam" icon="percent-outline" variant="outline" compact style={{ flex: 1 }} onPress={() => router.push(`/urunler/zam?grup=${encodeURIComponent(groupParam)}`)} />
           </View>
+          <Btn
+            label="Müşteriye katalog gönder"
+            icon="book-open-variant"
+            variant="outline"
+            compact
+            onPress={() => router.push(`/katalog?grup=${encodeURIComponent(groupParam)}`)}
+          />
 
           <View style={{ gap: space.s3 }}>
             {L.activeProducts.length > 5 && <SearchBox value={q} onChange={setQ} placeholder="Ürün adı ya da kodu ara" />}

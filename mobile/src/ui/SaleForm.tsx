@@ -195,7 +195,7 @@ export function SaleForm(props: { id?: string; partyId?: string | null }) {
         copy[i] = { ...copy[i], qty: copy[i].qty + 1 };
         return copy;
       }
-      return [...ls, { key: newKey(), productId: p.id, name: p.name, qty: 1, unit: p.unit, unitPrice: p.price }];
+      return [...ls, { key: newKey(), productId: p.id, name: p.name, qty: 1, unit: p.unit, unitPrice: p.price, unitCost: p.cost ?? null }];
     });
   };
 
@@ -279,7 +279,7 @@ export function SaleForm(props: { id?: string; partyId?: string | null }) {
         for (const { qty, p } of picked) {
           const i = next.findIndex((l) => l.productId === p.id);
           if (i >= 0) next[i] = { ...next[i], qty: next[i].qty + qty };
-          else next.push({ key: newKey(), productId: p.id, name: p.name, qty, unit: p.unit, unitPrice: p.price });
+          else next.push({ key: newKey(), productId: p.id, name: p.name, qty, unit: p.unit, unitPrice: p.price, unitCost: p.cost ?? null });
         }
         return next;
       });

@@ -4,11 +4,11 @@ import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { formatDate, toISO } from '../../lib/dates';
 import { unitLabel } from '../../lib/excel';
-import { bumpPrice, priceStep } from '../../lib/ledger';
+import { bumpPrice, margin, priceStep } from '../../lib/ledger';
 import { formatTL } from '../../lib/money';
-import { setPrices, useLedger } from '../../lib/store';
-import type { Kurus } from '../../lib/types';
-import { AmountField, Banner, Btn, Field, Plate, TopBar } from '../../ui/components';
+import { setPrices, useLedger, type PriceField } from '../../lib/store';
+import type { Kurus, Product } from '../../lib/types';
+import { AmountField, Banner, Btn, Field, Plate, Seg, TopBar } from '../../ui/components';
 import { goBack } from '../../ui/EntryForm';
 import { toast } from '../../ui/feedback';
 import { Screen } from '../../ui/shell';
@@ -16,12 +16,14 @@ import { space, trUpper, useTheme } from '../../ui/theme';
 
 const QUICK = [5, 10, 15, 20, 25, 30, 40, 50, 60, 70, 80, 90, 100];
 
+const valueOf = (p: Product | undefined, field: PriceField): Kurus | null => (!p ? null : field === 'price' ? p.price : (p.cost ?? null));
+
 /**
  * Changing a price in as few taps as possible. With sira=1 it walks through the list
  * (the same filter as the product list), so a whole price list can be updated in one sitting.
  */
 export default function PriceUpdate() {
-  const { id, sira, grup, q } = useLocalSearchParams<{ id?: string; sira?: string; grup?: string; q?: string }>();
+  const { id, sira, grup, q, alan } = useLocalSearchParams<{ id?: string; sira?: string; grup?: string; q?: string; alan?: string }>();
   const L = useLedger();
   const { c, type } = useTheme();
   // The walk order is fixed when the screen opens, so saving a price never reshuffles it.
@@ -36,7 +38,13 @@ export default function PriceUpdate() {
   const [index, setIndex] = useState(0);
   const [changed, setChanged] = useState(0);
   const product = useMemo(() => L.products.find((p) => p.id === order[index]), [L.products, order, index]);
-  const [price, setPrice] = useState<Kurus | null>(product?.price ?? null);
+  const [field, setFieldState] = useState<PriceField>(alan === 'gelis' ? 'cost' : 'price');
+  const [price, setPrice] = useState<Kurus | null>(valueOf(product, field));
+  const isCost = field === 'cost';
+  const setField = (f: PriceField) => {
+    setFieldState(f);
+    setPrice(valueOf(product, f));
+  };
   const walking = !!sira && order.length > 1;
   const last = index >= order.length - 1;
 
@@ -48,15 +56,17 @@ export default function PriceUpdate() {
     );
   }
 
-  const old = product.price;
+  const old = valueOf(product, field);
+  const what = isCost ? 'geliş fiyatı' : 'fiyatı';
+  const fmt = (k: Kurus | null) => (k === null ? 'yazılmamış' : formatTL(k, true));
   const next = (k: number) => {
     if (k >= order.length) {
-      toast(changed > 0 ? `${changed} ürünün fiyatı güncellendi.` : 'Fiyatlar değişmedi.');
+      toast(changed > 0 ? `${changed} ürünün ${what} güncellendi.` : 'Fiyatlar değişmedi.');
       goBack();
       return;
     }
     setIndex(k);
-    setPrice(L.products.find((p) => p.id === order[k])?.price ?? null);
+    setPrice(valueOf(L.products.find((p) => p.id === order[k]), field));
   };
 
   /** Saves `value` (default: the typed price). A quick-raise tap saves straight away and moves on. */
@@ -66,31 +76,33 @@ export default function PriceUpdate() {
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
       return;
     }
-    const before = await setPrices(new Map([[product.id, price]]));
+    const before = await setPrices(new Map([[product.id, price]]), field);
+    const undo = () => void setPrices(before, field);
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     const didChange = before.size > 0;
     if (walking) {
       if (didChange) setChanged((n) => n + 1);
       if (!last) {
-        if (didChange) toast(`${product.name}: ${formatTL(old, true)} → ${formatTL(price, true)}`, { label: 'Geri al', run: () => void setPrices(before) }, 3000);
+        if (didChange) toast(`${product.name}: ${fmt(old)} → ${formatTL(price, true)}`, { label: 'Geri al', run: undo }, 3000);
         next(index + 1);
         return;
       }
-      toast(`${changed + (didChange ? 1 : 0)} ürünün fiyatı güncellendi.`);
+      toast(`${changed + (didChange ? 1 : 0)} ürünün ${what} güncellendi.`);
       goBack();
       return;
     }
-    toast(didChange ? `Yeni fiyat: ${formatTL(price, true)}` : 'Fiyat değişmedi.', didChange ? { label: 'Geri al', run: () => void setPrices(before) } : undefined);
+    toast(didChange ? `Yeni ${isCost ? 'geliş fiyatı' : 'fiyat'}: ${formatTL(price, true)}` : 'Fiyat değişmedi.', didChange ? { label: 'Geri al', run: undo } : undefined);
     goBack();
   };
 
+  const profit = margin(product.price, product.cost);
   const footer = walking ? (
     <View style={{ flexDirection: 'row', gap: space.s3 }}>
       <Btn label={last ? 'Bitir' : 'Atla'} variant="outline" style={{ flex: 1 }} onPress={() => next(index + 1)} />
       <Btn label={last ? 'Kaydet, bitir' : 'Kaydet, sonraki'} icon={last ? 'check' : 'arrow-right'} style={{ flex: 2 }} onPress={() => void save()} />
     </View>
   ) : (
-    <Btn label="Fiyatı kaydet" onPress={() => void save()} />
+    <Btn label={isCost ? 'Geliş fiyatını kaydet' : 'Fiyatı kaydet'} onPress={() => void save()} />
   );
 
   return (
@@ -98,41 +110,60 @@ export default function PriceUpdate() {
       <Plate tone="quiet" style={{ padding: space.s4, gap: 2 }}>
         <Text style={[type.title, { color: c.ink }]}>{product.name}</Text>
         <Text style={[type.bodySmall, { color: c.ink3 }]}>
-          {[product.group, `Şu anki fiyat ${formatTL(old, true)} / ${unitLabel(product.unit)}`].filter(Boolean).join(' · ')}
+          {[product.group, `Satış ${formatTL(product.price, true)} / ${unitLabel(product.unit)}`, `Geliş ${fmt(product.cost ?? null)}`].filter(Boolean).join(' · ')}
         </Text>
+        {profit && <Text style={[type.bodySmall, { color: c.ink3 }]}>{profit.text}</Text>}
         <Text style={[type.bodySmall, { color: c.ink3 }]}>Son değişiklik: {formatDate(toISO(new Date(product.priceUpdatedAt)))}</Text>
       </Plate>
 
       {/* key: a fresh field per product, so its text and selection reset when walking on. */}
       {/* No autoFocus: most changes are a quick-raise tap, and the keyboard would cover the buttons. */}
-      <AmountField key={product.id} label="Yeni fiyat" value={price} onChange={setPrice} selectOnFocus />
+      <Seg
+        label="Hangi fiyat"
+        value={field}
+        onChange={setField}
+        options={[
+          { value: 'price', label: 'Satış fiyatı' },
+          { value: 'cost', label: 'Geliş fiyatı' },
+        ]}
+      />
+      <AmountField
+        key={`${product.id}-${field}`}
+        label={isCost ? 'Yeni geliş fiyatı' : 'Yeni satış fiyatı'}
+        value={price}
+        onChange={setPrice}
+        selectOnFocus
+        hint={isCost ? 'Yalnızca siz görürsünüz; katalogda ve fişte çıkmaz.' : undefined}
+      />
 
-      <Field label="Hızlı zam" hint={`Dokununca kaydedilir${walking ? ' ve sonraki ürüne geçilir' : ''}. Fiyat yuvarlanır: 100 ₺ üstü tam liraya, 10 ₺ üstü 50 kuruşa.`}>
-        <View style={styles.quick}>
-          {QUICK.map((pct) => {
-            const v = bumpPrice(old, pct, priceStep(old));
-            const on = price === v;
-            return (
-              <Pressable
-                key={pct}
-                onPress={() => {
-                  setPrice(v);
-                  void save(v);
-                }}
-                accessibilityRole="button"
-                accessibilityLabel={`Yüzde ${pct} zam: ${formatTL(v, true)}`}
-                android_ripple={{ color: c.cobaltTint }}
-                style={[styles.chip, { borderColor: on ? c.cobalt : c.ruleStrong, backgroundColor: on ? c.cobalt : c.plate }]}
-              >
-                <Text style={[type.label, { color: on ? '#fff' : c.ink }]}>%{pct}</Text>
-                <Text style={[type.bodySmall, { color: on ? '#fff' : c.ink3, fontVariant: ['tabular-nums'] }]}>{formatTL(v, v % 100 !== 0)}</Text>
-              </Pressable>
-            );
-          })}
-        </View>
-      </Field>
+      {old !== null && old > 0 && (
+        <Field label="Hızlı zam" hint={`Dokununca kaydedilir${walking ? ' ve sonraki ürüne geçilir' : ''}. Fiyat yuvarlanır: 100 ₺ üstü tam liraya, 10 ₺ üstü 50 kuruşa.`}>
+          <View style={styles.quick}>
+            {QUICK.map((pct) => {
+              const v = bumpPrice(old, pct, priceStep(old));
+              const on = price === v;
+              return (
+                <Pressable
+                  key={pct}
+                  onPress={() => {
+                    setPrice(v);
+                    void save(v);
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Yüzde ${pct} zam: ${formatTL(v, true)}`}
+                  android_ripple={{ color: c.cobaltTint }}
+                  style={[styles.chip, { borderColor: on ? c.cobalt : c.ruleStrong, backgroundColor: on ? c.cobalt : c.plate }]}
+                >
+                  <Text style={[type.label, { color: on ? '#fff' : c.ink }]}>%{pct}</Text>
+                  <Text style={[type.bodySmall, { color: on ? '#fff' : c.ink3, fontVariant: ['tabular-nums'] }]}>{formatTL(v, v % 100 !== 0)}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </Field>
+      )}
 
-      {price !== null && price !== old && (
+      {old !== null && price !== null && price !== old && (
         <Text style={[type.bodyStrong, { color: c.cobaltInk, paddingHorizontal: space.s1 }]}>
           {trUpper(price > old ? 'Zam' : 'İndirim')}: {formatTL(Math.abs(price - old), true)} ({old > 0 ? `%${Math.round((Math.abs(price - old) / old) * 1000) / 10}` : '—'})
         </Text>

@@ -1,5 +1,5 @@
 import { addDays, daysBetween } from './dates';
-import { kdvOfGross } from './money';
+import { formatTL, kdvOfGross } from './money';
 import type { Category, Cheque, Entry, EntryType, ISODate, Kurus, SaleItem } from './types';
 
 /** Plain-Turkish label and meaning for each entry type, in the shop's own words. */
@@ -304,6 +304,14 @@ export function bumpPrice(price: Kurus, percent: number, step: Kurus = 100): Kur
   return Math.max(0, rounded);
 }
 
+/** Profit on one unit when both prices are known: "Kâr: 12,50 ₺ (%25)". The percentage is on the cost. */
+export function margin(price: Kurus | null | undefined, cost: Kurus | null | undefined): { diff: Kurus; pct: number; text: string } | null {
+  if (price === null || price === undefined || cost === null || cost === undefined || cost <= 0) return null;
+  const diff = price - cost;
+  const pct = Math.round((diff / cost) * 1000) / 10;
+  return { diff, pct, text: `${diff >= 0 ? 'Kâr' : 'Zarar'}: ${formatTL(Math.abs(diff), true)} (%${Math.abs(pct).toLocaleString('tr-TR')})` };
+}
+
 /** Rounding that suits a price: whole lira from 100 ₺, 50 kuruş from 10 ₺, 5 kuruş below. */
 export const priceStep = (k: Kurus): Kurus => (k >= 10_000 ? 100 : k >= 1_000 ? 50 : 5);
 
@@ -341,6 +349,47 @@ export interface ProductSales {
   qty: number;
   unit: SaleItem['unit'];
   total: Kurus;
+  /** Profit on the lines whose cost was known, or null when none was. */
+  profit: Kurus | null;
+}
+
+/** Cost of one sale line, or null when its cost was not saved. */
+export const lineCost = (i: Pick<SaleItem, 'qty' | 'unitCost'>): Kurus | null => (i.unitCost === null || i.unitCost === undefined ? null : Math.round(i.qty * i.unitCost));
+
+export interface GrossProfit {
+  /** Sales whose cost is known: what they brought in. */
+  revenue: Kurus;
+  /** What those goods cost (geliş fiyatı × miktar). */
+  cost: Kurus;
+  /** revenue − cost. */
+  profit: Kurus;
+  /** Sales whose cost is not known (no geliş fiyatı, free lines, plain amounts); left out of the profit. */
+  unknown: Kurus;
+}
+
+/**
+ * Profit on goods sold in a period (brüt kâr): selling price minus the cost saved on each sale line.
+ * Expenses such as rent are not taken off; that is the "Kâr" on the main board.
+ */
+export function grossProfit(entries: Entry[], from: ISODate, to: ISODate): GrossProfit {
+  const out: GrossProfit = { revenue: 0, cost: 0, profit: 0, unknown: 0 };
+  for (const e of entries) {
+    if (!isActive(e) || e.date < from || e.date > to || !isIncome(e)) continue;
+    if (!e.items?.length) {
+      out.unknown += e.amount;
+      continue;
+    }
+    for (const i of e.items) {
+      const cost = lineCost(i);
+      if (cost === null) out.unknown += lineTotal(i);
+      else {
+        out.revenue += lineTotal(i);
+        out.cost += cost;
+      }
+    }
+  }
+  out.profit = out.revenue - out.cost;
+  return out;
 }
 
 /** Best sellers in a period, by revenue. Lines are grouped by product, or by name for free lines. */
@@ -350,9 +399,11 @@ export function topProducts(entries: Entry[], from: ISODate, to: ISODate, limit 
     if (!isActive(e) || e.date < from || e.date > to || !e.items || !isIncome(e)) continue;
     for (const i of e.items) {
       const key = i.productId ?? `ad:${i.name.toLocaleLowerCase('tr-TR')}`;
-      const cur = map.get(key) ?? { key, name: i.name, qty: 0, unit: i.unit, total: 0 };
+      const cur = map.get(key) ?? { key, name: i.name, qty: 0, unit: i.unit, total: 0, profit: null };
       cur.qty += i.qty;
       cur.total += lineTotal(i);
+      const cost = lineCost(i);
+      if (cost !== null) cur.profit = (cur.profit ?? 0) + lineTotal(i) - cost;
       map.set(key, cur);
     }
   }

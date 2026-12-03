@@ -47,6 +47,17 @@ describe('excel export → import', () => {
     expect(plan.openings).toEqual([]);
   });
 
+  it('round-trips the cost and keeps it when the column is missing or empty', () => {
+    const wb = buildWorkbook({ products: [product({ cost: 7000 }), product({ id: 'p2', name: 'Çivi', price: 4000 })], partyById: new Map(), categoryById: new Map() });
+    const plan = planImport(roundTrip(wb), ctx());
+    expect(plan.newProducts.map((p) => [p.name, p.price, p.cost]).sort()).toEqual([['Vida 4x40', 8550, 7000], ['Çivi', 4000, null]].sort());
+
+    const priceOnly = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(priceOnly, XLSX.utils.aoa_to_sheet([['Ürün', 'Satış fiyatı', 'Geliş fiyatı'], ['Vida 4x40', 90, ''], ['Çivi', 45, '38,50']]), 'Fiyatlar');
+    const upd = planImport(roundTrip(priceOnly), ctx([product({ cost: 7000 }), product({ id: 'p2', name: 'Çivi', price: 4000 })]));
+    expect(upd.changedProducts.map((p) => [p.name, p.price, p.cost]).sort()).toEqual([['Vida 4x40', 9000, 7000], ['Çivi', 4500, 3850]].sort());
+  });
+
   it('ignores the template example rows', () => {
     const plan = planImport(roundTrip(templateWorkbook()), ctx());
     expect(plan.newProducts).toEqual([]);

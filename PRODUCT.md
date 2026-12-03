@@ -37,6 +37,8 @@ Confirmed:
 - Customer and supplier accounts (cari hesaplar) with running balances: sales on credit, collections, purchases on credit, payments.
 - Cheques and promissory notes (alınan / verilen çek-senet) with due dates and status.
 - Reports by day, month, year and by category.
+- Products carry an optional cost price (geliş fiyatı). Each sale line keeps the cost at the time of sale, so reports show profit on goods sold. Price raises apply to the selling price, the cost or both.
+- A price list (katalog) to send to customers, with selling prices only; cost prices must never reach anything a customer sees.
 - Data lives only on the phone; backup and restore via an exported file.
 - Works offline; installable to the home screen.
 

@@ -4,12 +4,14 @@ import { StyleSheet, Text, View } from 'react-native';
 import { formatDateNumeric } from '../lib/dates';
 import {
   balanceCell,
+  catalogNote,
   closingSentence,
   docTL,
   issuedText,
   NOT_A_TAX_DOCUMENT,
   periodText,
   receiptBalanceText,
+  type CatalogDoc,
   type ReceiptDoc,
   type StatementDoc,
 } from '../lib/documents';
@@ -156,6 +158,38 @@ export function ReceiptView({ doc: d, ref }: { doc: ReceiptDoc; ref?: Ref<SheetR
   );
 }
 
+export function CatalogView({ doc: d, ref }: { doc: CatalogDoc; ref?: Ref<SheetRef> }) {
+  return (
+    <View ref={ref} collapsable={false} style={s.paper}>
+      <ShopHeader lines={d.shop} />
+      <P style={s.title}>FİYAT LİSTESİ</P>
+      <P style={s.small}>
+        {d.count} ürün · {catalogNote(d.issuedAt)}
+      </P>
+      {d.sections.map((sec, i) => (
+        <View key={sec.group ?? i} style={{ marginTop: 10 }}>
+          {sec.group ? <P style={s.group}>{sec.group}</P> : null}
+          <View style={s.rows}>
+            {sec.items.map((item, k) => (
+              <View key={k} style={[s.row, s.itemRow]}>
+                <P style={{ flex: 1 }}>{item.name}</P>
+                <P style={s.amount}>
+                  {docTL(item.price)}
+                  <P style={s.small}> / {item.unit}</P>
+                </P>
+              </View>
+            ))}
+          </View>
+        </View>
+      ))}
+      {d.count === 0 && <P style={[s.small, { paddingVertical: 8 }]}>Listede ürün yok.</P>}
+      <View style={s.footer}>
+        <P style={s.tiny}>{issuedText(d.issuedAt)}</P>
+      </View>
+    </View>
+  );
+}
+
 /** Top-bar button that opens the receipt for a saved record. */
 export function ReceiptBtn(props: { id: string; color: string }) {
   return <IconBtn icon="receipt-text-outline" label="Fiş" showLabel color={props.color} onPress={() => router.push(`/belge?tur=fis&kayit=${props.id}`)} />;
@@ -170,6 +204,7 @@ const s = StyleSheet.create({
   title: { fontFamily: font.plateBold, fontSize: 19, lineHeight: 24, letterSpacing: 0.6, color: ink, marginBottom: 2 },
   big: { fontFamily: font.bold, fontSize: 21, lineHeight: 26, color: ink, fontVariant: ['tabular-nums'] },
   shop: { borderBottomWidth: 2, borderBottomColor: blue, paddingBottom: 8, marginBottom: 12 },
+  group: { fontFamily: font.bold, fontSize: 15.5, lineHeight: 20, color: blue },
   shopName: { fontFamily: font.bold, fontSize: 18, lineHeight: 23, color: blue },
   date: { fontFamily: font.medium, fontSize: 12.5, color: ink2, fontVariant: ['tabular-nums'] },
   rows: { marginTop: 12, borderTopWidth: 1, borderTopColor: ink2 },

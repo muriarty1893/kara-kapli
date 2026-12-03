@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { makeBackup, readBackup } from './backup';
 import {
+  buildCatalog,
+  catalogHtml,
   buildReceipt,
   buildStatement,
   closingSentence,
@@ -128,5 +130,37 @@ describe('helpers', () => {
     const back = readBackup(JSON.parse(JSON.stringify(makeBackup(empty, 'Murat', shop))));
     expect(back.shop).toEqual(shop);
     expect(readBackup(JSON.parse(JSON.stringify(makeBackup(empty, 'Murat')))).shop).toBeUndefined();
+  });
+});
+
+describe('catalogue', () => {
+  const prod = (id: string, name: string, price: number, group: string, cost: number | null, deletedAt: number | null = null) => ({
+    id, createdAt: 1, updatedAt: 1, deletedAt, name, price, cost, unit: 'adet' as const, group, code: '', note: '', priceUpdatedAt: 1,
+  });
+  const products = [
+    prod('a', 'Vida', 8550, 'Vida', 7123),
+    prod('b', 'Boya beyaz', 25000, 'Boya', 19877),
+    prod('c', 'Eldiven', 4000, '', 3011),
+    prod('d', 'Silinmiş', 100, 'Boya', 50, 5),
+  ];
+  const build = (group: string | null) => buildCatalog({ products, shop: EMPTY_SHOP, ownerName: 'Murat', group, unitLabel: (u) => u });
+
+  it('groups products, puts ungrouped ones last and skips deleted ones', () => {
+    const d = build(null);
+    expect(d.sections.map((s) => [s.group, s.items.map((i) => i.name)])).toEqual([
+      ['Boya', ['Boya beyaz']],
+      ['Vida', ['Vida']],
+      ['Diğer', ['Eldiven']],
+    ]);
+    expect(d.count).toBe(3);
+    expect(build('Vida').sections).toEqual([{ group: 'Vida', items: [{ name: 'Vida', unit: 'adet', price: 8550 }] }]);
+  });
+
+  it('never carries the cost', () => {
+    const d = build(null);
+    for (const s of d.sections) for (const i of s.items) expect(Object.keys(i).sort()).toEqual(['name', 'price', 'unit']);
+    const html = catalogHtml(d);
+    for (const cost of ['71,23', '198,77', '30,11']) expect(html).not.toContain(cost);
+    expect(html).toContain('85,50');
   });
 });

@@ -3,6 +3,7 @@ import * as db from './db';
 import { todayISO } from './dates';
 import { newId } from './ids';
 import { accountBalances, isActive, kasaBalance, partyBalances, receivables } from './ledger';
+import { fillDemoCosts } from './demo';
 import { EMPTY_SHOP } from './documents';
 import type { Account, Category, CategoryKind, Cheque, ChequeStatus, Entry, Kurus, LedgerData, Party, Product, Settings, ShopInfo } from './types';
 
@@ -173,6 +174,16 @@ export async function init() {
     cats = defaultCategories();
     await db.putMany('categories', cats);
   }
+  // One-off upgrade: example data from before 1.5 gets its costs.
+  const filled = fillDemoCosts(data);
+  if (filled.products.length) {
+    await db.putMany('products', filled.products);
+    data.products = filled.products.reduce(upsert, data.products);
+  }
+  if (filled.entries.length) {
+    await db.putMany('entries', filled.entries);
+    data.entries = filled.entries.reduce(upsert, data.entries);
+  }
   set({
     entries: data.entries,
     parties: data.parties,
@@ -268,10 +279,6 @@ export async function setProductDeleted(id: string, deleted: boolean) {
   await db.putRecord('products', next);
 }
 
-/**
- * Sets new prices for many products in one transaction. Returns the old prices,
- * so the caller can offer "Geri al".
- */
 /* ── Product groups ─────────────────────────────────────── */
 
 const sameGroup = (a: string, b: string) => a.trim().toLocaleLowerCase('tr-TR') === b.trim().toLocaleLowerCase('tr-TR');
@@ -310,16 +317,25 @@ async function renameProductGroupTo(from: string, to: string): Promise<number> {
   return changed.length;
 }
 
-export async function setPrices(prices: Map<string, Kurus>): Promise<Map<string, Kurus>> {
+/** Which price a change is about: the selling price or the cost (geliş fiyatı). */
+export type PriceField = 'price' | 'cost';
+
+/**
+ * Sets new prices (or costs) for many products in one transaction. Returns the old values,
+ * so the caller can offer "Geri al". Only the selling price moves priceUpdatedAt.
+ */
+export async function setPrices(prices: Map<string, Kurus | null>, field: PriceField = 'price'): Promise<Map<string, Kurus | null>> {
   const now = Date.now();
-  const before = new Map<string, Kurus>();
+  const before = new Map<string, Kurus | null>();
   const changed: Product[] = [];
   let list = state.products;
-  for (const [id, price] of prices) {
+  for (const [id, value] of prices) {
     const p = list.find((x) => x.id === id);
-    if (!p || p.price === price) continue;
-    before.set(id, p.price);
-    const next = { ...p, price, priceUpdatedAt: now, updatedAt: now };
+    if (!p) continue;
+    const old = field === 'price' ? p.price : (p.cost ?? null);
+    if (old === value || (field === 'price' && value === null)) continue;
+    before.set(id, old);
+    const next: Product = field === 'price' ? { ...p, price: value!, priceUpdatedAt: now, updatedAt: now } : { ...p, cost: value, updatedAt: now };
     changed.push(next);
     list = upsert(list, next);
   }

@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   byCategory,
   dueLevel,
+  grossProfit,
+  margin,
+  topProducts,
   kasaBalance,
   kdvSummary,
   partyBalances,
@@ -159,5 +162,34 @@ describe('due dates', () => {
     expect(dueLevel('2026-11-30', '2026-12-01')).toBe('gecti');
     expect(dueLevel('2026-12-04', '2026-12-01')).toBe('yakin');
     expect(dueLevel('2026-12-20', '2026-12-01')).toBe('uzak');
+  });
+});
+
+describe('profit from sales', () => {
+  const item = (name: string, qty: number, unitPrice: number, unitCost?: number | null) => ({ productId: name, name, qty, unit: 'adet' as const, unitPrice, unitCost });
+  const es = [
+    entry('gelir', 3000, { items: [item('Vida', 2, 1000, 700), item('Eldiven', 1, 1000)] }),
+    entry('veresiye', 1500, { partyId: 'p1', items: [item('Vida', 1, 1500, 700)] }),
+    entry('gelir', 500),
+    entry('gelir', 9999, { items: [item('Vida', 1, 9999, 1)], deletedAt: 5 }),
+    entry('gider', 800),
+  ];
+
+  it('takes the saved cost off each line and sets aside sales without one', () => {
+    expect(grossProfit(es, '2026-12-01', '2026-12-01')).toEqual({ revenue: 3500, cost: 2100, profit: 1400, unknown: 1500 });
+  });
+
+  it('adds profit to best sellers only where the cost is known', () => {
+    const best = topProducts(es, '2026-12-01', '2026-12-01');
+    expect(best.map((b) => [b.name, b.total, b.profit])).toEqual([
+      ['Vida', 3500, 1400],
+      ['Eldiven', 1000, null],
+    ]);
+  });
+
+  it('describes the margin on one unit', () => {
+    expect(margin(12500, 10000)?.text.replace(/\s/g, ' ')).toBe('Kâr: 25,00 ₺ (%25)');
+    expect(margin(9000, 10000)?.diff).toBe(-1000);
+    expect(margin(9000, null)).toBeNull();
   });
 });

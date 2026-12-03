@@ -1,7 +1,32 @@
 import { addDays } from './dates';
 import { newId } from './ids';
 import { itemsTotal } from './ledger';
-import type { Category, Cheque, Entry, EntryType, LedgerData, Party, PayMethod, Product, ProductUnit, SaleItem } from './types';
+import type { Category, Cheque, Entry, EntryType, Kurus, LedgerData, Party, PayMethod, Product, ProductUnit, SaleItem } from './types';
+
+/**
+ * The example catalogue: name, selling price, cost (geliş fiyatı), unit, group. Margins differ
+ * the way they do in a real shop. Teflon bant has no cost, to show how the reports treat that.
+ */
+const DEMO_PRODUCTS: [string, Kurus, Kurus | null, ProductUnit, string][] = [
+  ['Vida 4x40 (100’lü)', 8550, 6000, 'paket', 'Vida'],
+  ['Vida 5x60 (100’lü)', 12500, 8750, 'paket', 'Vida'],
+  ['Dübel 8 mm (50’li)', 6000, 3900, 'paket', 'Vida'],
+  ['Çivi 5 cm', 9000, 7000, 'kg', 'Çivi'],
+  ['Çivi 7 cm', 9500, 7400, 'kg', 'Çivi'],
+  ['Silikon şeffaf', 14500, 10800, 'adet', 'Yapıştırıcı'],
+  ['Japon yapıştırıcı', 4500, 2800, 'adet', 'Yapıştırıcı'],
+  ['Plastik boya 2,5 lt', 62000, 51500, 'adet', 'Boya'],
+  ['Tiner 1 lt', 17500, 13500, 'adet', 'Boya'],
+  ['Fırça 2 numara', 5500, 3200, 'adet', 'Boya'],
+  ['Elektrik kablosu 2,5 mm', 2600, 1850, 'metre', 'Elektrik'],
+  ['Priz (topraklı)', 7500, 4600, 'adet', 'Elektrik'],
+  ['Led ampul 9W', 6500, 4100, 'adet', 'Elektrik'],
+  ['Su tesisatı dirseği', 2000, 1200, 'adet', 'Tesisat'],
+  ['Teflon bant', 1500, null, 'adet', 'Tesisat'],
+];
+
+/** Example product name → its cost, for filling in example data made before costs existed. */
+export const DEMO_COSTS = new Map(DEMO_PRODUCTS.map(([name, , cost]) => [name, cost]));
 
 /**
  * Example data for trying the app: about two months of a small neighbourhood shop.
@@ -37,25 +62,17 @@ export function buildDemo(today: string, categories: Category[]): Partial<Ledger
     ['Kardeşler Ambalaj', '0500 000 02 03', ''],
   ].map(([name, phone, note]) => ({ ...base(), name, phone, note, kind: 'tedarikci' as const }));
 
-  const products: Product[] = (
-    [
-      ['Vida 4x40 (100’lü)', 8550, 'paket', 'Vida'],
-      ['Vida 5x60 (100’lü)', 12500, 'paket', 'Vida'],
-      ['Dübel 8 mm (50’li)', 6000, 'paket', 'Vida'],
-      ['Çivi 5 cm', 9000, 'kg', 'Çivi'],
-      ['Çivi 7 cm', 9500, 'kg', 'Çivi'],
-      ['Silikon şeffaf', 14500, 'adet', 'Yapıştırıcı'],
-      ['Japon yapıştırıcı', 4500, 'adet', 'Yapıştırıcı'],
-      ['Plastik boya 2,5 lt', 62000, 'adet', 'Boya'],
-      ['Tiner 1 lt', 17500, 'adet', 'Boya'],
-      ['Fırça 2 numara', 5500, 'adet', 'Boya'],
-      ['Elektrik kablosu 2,5 mm', 2600, 'metre', 'Elektrik'],
-      ['Priz (topraklı)', 7500, 'adet', 'Elektrik'],
-      ['Led ampul 9W', 6500, 'adet', 'Elektrik'],
-      ['Su tesisatı dirseği', 2000, 'adet', 'Tesisat'],
-      ['Teflon bant', 1500, 'adet', 'Tesisat'],
-    ] as [string, number, ProductUnit, string][]
-  ).map(([name, price, unit, group]) => ({ ...base(), name, price, unit, group, code: '', note: '', priceUpdatedAt: now - 20 * 86_400_000 }));
+  const products: Product[] = DEMO_PRODUCTS.map(([name, price, cost, unit, group]) => ({
+    ...base(),
+    name,
+    price,
+    cost,
+    unit,
+    group,
+    code: '',
+    note: '',
+    priceUpdatedAt: now - 20 * 86_400_000,
+  }));
   const basket = (): SaleItem[] => {
     const lines: SaleItem[] = [];
     const n = between(1, 3);
@@ -63,7 +80,7 @@ export function buildDemo(today: string, categories: Category[]): Partial<Ledger
       const p = pick(products);
       if (lines.some((l) => l.productId === p.id)) continue;
       const qty = p.unit === 'metre' ? between(5, 30) : p.unit === 'kg' ? between(1, 6) / 2 + 0.5 : between(1, 4);
-      lines.push({ productId: p.id, name: p.name, qty, unit: p.unit, unitPrice: p.price });
+      lines.push({ productId: p.id, name: p.name, qty, unit: p.unit, unitPrice: p.price, unitCost: p.cost ?? null });
     }
     return lines;
   };
@@ -158,4 +175,23 @@ export function buildDemo(today: string, categories: Category[]): Partial<Ledger
   ];
 
   return { entries, parties: [...customers, ...suppliers], cheques, products };
+}
+
+/**
+ * Example data loaded before 1.5 has no costs. Gives example products their cost and example
+ * sales the cost of each line, so the profit report works on them too. Returns only what changed.
+ * Products he made himself and costs he cleared (null) are never touched.
+ */
+export function fillDemoCosts(data: Pick<LedgerData, 'products' | 'entries'>): { products: Product[]; entries: Entry[] } {
+  const products = data.products
+    .filter((p) => p.demo && p.cost === undefined && DEMO_COSTS.has(p.name))
+    .map((p) => ({ ...p, cost: DEMO_COSTS.get(p.name)! }));
+  const costById = new Map([...data.products, ...products].filter((p) => p.demo).map((p) => [p.id, p.cost ?? null]));
+  const entries = data.entries
+    .filter((e) => e.demo && e.items?.some((i) => i.unitCost === undefined && i.productId && costById.has(i.productId)))
+    .map((e) => ({
+      ...e,
+      items: e.items!.map((i) => (i.unitCost === undefined && i.productId && costById.has(i.productId) ? { ...i, unitCost: costById.get(i.productId)! } : i)),
+    }));
+  return { products, entries };
 }

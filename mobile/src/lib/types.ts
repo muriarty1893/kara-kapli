@@ -70,6 +70,12 @@ export interface SaleItem {
   qty: number;
   unit: ProductUnit;
   unitPrice: Kurus;
+  /**
+   * The product's cost (geliş fiyatı) at the moment of the sale, for profit reports. Null or absent
+   * when it was not known (free lines, products without a cost, sales made before 1.5).
+   * Never printed on a receipt.
+   */
+  unitCost?: Kurus | null;
 }
 
 export type ProductUnit = 'adet' | 'kg' | 'metre' | 'litre' | 'paket' | 'koli';
@@ -77,7 +83,13 @@ export type ProductUnit = 'adet' | 'kg' | 'metre' | 'litre' | 'paket' | 'koli';
 /** A catalogue item: what he sells and at what price. Stock on hand is not tracked here. */
 export interface Product extends BaseRecord {
   name: string;
+  /** Selling price (satış fiyatı). */
   price: Kurus;
+  /**
+   * What he pays the wholesaler for it (geliş fiyatı). Optional; absent on products made before 1.5.
+   * Private to him: never printed on a catalogue, receipt or anything sent to a customer.
+   */
+  cost?: Kurus | null;
   unit: ProductUnit;
   /** Free-text group, e.g. "Vida", "Boya". Used for filtering and bulk price changes. */
   group: string;

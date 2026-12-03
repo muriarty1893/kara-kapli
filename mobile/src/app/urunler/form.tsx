@@ -1,9 +1,9 @@
 import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { View } from 'react-native';
+import { Text, View } from 'react-native';
 import { UNITS } from '../../lib/excel';
-import { findByBarcode } from '../../lib/ledger';
+import { findByBarcode, margin as marginOf } from '../../lib/ledger';
 import { saveProduct, setProductDeleted, useLedger } from '../../lib/store';
 import type { Kurus, ProductUnit } from '../../lib/types';
 import { AmountField, Btn, Chips, Field, Input, TopBar } from '../../ui/components';
@@ -11,14 +11,16 @@ import { BarcodeScanner } from '../../ui/BarcodeScanner';
 import { goBack } from '../../ui/EntryForm';
 import { confirmDialog, toast } from '../../ui/feedback';
 import { Screen } from '../../ui/shell';
-import { space } from '../../ui/theme';
+import { space, useTheme } from '../../ui/theme';
 
 export default function ProductForm() {
   const { id, grup, kod } = useLocalSearchParams<{ id?: string; grup?: string; kod?: string }>();
   const L = useLedger();
+  const { c, type } = useTheme();
   const existing = id ? L.products.find((p) => p.id === id) : undefined;
   const [name, setName] = useState(existing?.name ?? '');
   const [price, setPrice] = useState<Kurus | null>(existing?.price ?? null);
+  const [cost, setCost] = useState<Kurus | null>(existing?.cost ?? null);
   const [unit, setUnit] = useState<ProductUnit>(existing?.unit ?? 'adet');
   const [group, setGroup] = useState(existing?.group ?? grup ?? '');
   const [code, setCode] = useState(existing?.code ?? kod ?? '');
@@ -28,6 +30,7 @@ export default function ProductForm() {
   // Bumped after "Kaydet, yenisini ekle" so the fields start empty again.
   const [round, setRound] = useState(0);
 
+  const margin = marginOf(price, cost);
   const nameError = tried && name.trim().length < 2 ? 'Ürünün adını yazın.' : null;
   const priceError = tried && (price === null || price < 0) ? 'Fiyatı yazın.' : null;
   const dup =
@@ -39,12 +42,13 @@ export default function ProductForm() {
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
       return;
     }
-    const saved = await saveProduct({ ...(existing ?? {}), name: name.trim().replace(/\s+/g, ' '), price, unit, group: group.trim(), code: code.trim(), note: note.trim() });
+    const saved = await saveProduct({ ...(existing ?? {}), name: name.trim().replace(/\s+/g, ' '), price, cost, unit, group: group.trim(), code: code.trim(), note: note.trim() });
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     if (another) {
       toast(`${saved.name} eklendi. Sıradakini yazın.`, undefined, 2500);
       setName('');
       setPrice(null);
+      setCost(null);
       setCode('');
       setNote('');
       setTried(false);
@@ -79,6 +83,15 @@ export default function ProductForm() {
         />
       </Field>
       <AmountField key={`fiyat-${round}`} label="Satış fiyatı" value={price} onChange={setPrice} error={priceError} selectOnFocus />
+      <AmountField
+        key={`gelis-${round}`}
+        label="Geliş fiyatı (isteğe bağlı)"
+        value={cost}
+        onChange={setCost}
+        selectOnFocus
+        hint="Toptancıya ödediğiniz fiyat. Yalnızca siz görürsünüz; katalogda ve fişte çıkmaz."
+      />
+      {margin && <Text style={[type.bodyStrong, { color: margin.diff >= 0 ? c.green : c.red, paddingHorizontal: space.s1 }]}>{margin.text}</Text>}
       <Field label="Neye göre satılıyor?">
         <Chips label="Birim" value={unit} onChange={setUnit} options={UNITS} />
       </Field>

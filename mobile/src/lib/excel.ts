@@ -52,7 +52,8 @@ export interface ExportInput {
   accountById?: Map<string, { name: string }>;
 }
 
-export const PRODUCT_HEADER = ['Ürün adı', 'Grup', 'Birim', 'Fiyat (₺)', 'Kod', 'Not'];
+export const PRODUCT_HEADER = ['Ürün adı', 'Grup', 'Birim', 'Fiyat (₺)', 'Geliş fiyatı (₺)', 'Kod', 'Not'];
+const PRODUCT_WIDTHS = [34, 16, 9, 13, 15, 16, 24];
 export const PARTY_HEADER = ['Adı', 'Tür', 'Telefon', 'Adres', 'Bakiye (₺)', 'Durum', 'Not'];
 const ENTRY_HEADER = ['Tarih', 'Tür', 'Kişi', 'Kategori', 'Ödeme', 'Tutar (₺)', 'Ürünler', 'KDV %', 'Not', 'Durum'];
 
@@ -66,10 +67,11 @@ export function buildWorkbook(input: ExportInput): XLSX.WorkBook {
         Grup: p.group,
         Birim: UNIT_LABEL[p.unit] ?? p.unit,
         'Fiyat (₺)': lira(p.price),
+        'Geliş fiyatı (₺)': p.cost ? lira(p.cost) : '',
         Kod: p.code,
         Not: p.note,
       }));
-    XLSX.utils.book_append_sheet(wb, sheet(rows, PRODUCT_HEADER, [34, 16, 9, 13, 16, 24], ['Fiyat (₺)']), 'Ürünler');
+    XLSX.utils.book_append_sheet(wb, sheet(rows, PRODUCT_HEADER, PRODUCT_WIDTHS, ['Fiyat (₺)', 'Geliş fiyatı (₺)']), 'Ürünler');
   }
   if (input.parties) {
     const bal = input.balances ?? new Map<string, Kurus>();
@@ -140,6 +142,8 @@ function findCols<K extends string>(header: unknown[], spec: Record<K, (h: strin
 }
 
 const PRODUCT_COLS = {
+  // Before price: "Geliş fiyatı" also contains "fiyat", and the first matching key takes the column.
+  cost: (h: string) => ['geliş', 'gelis', 'alış', 'alis', 'maliyet'].some((w) => h.startsWith(w)),
   price: (h: string) => h.includes('fiyat') || h === 'tutar' || h.startsWith('tutar'),
   name: (h: string) => ['ad', 'adı', 'adi', 'isim', 'ürün', 'urun', 'mal', 'malzeme'].includes(h) || h.startsWith('ürünad') || h.startsWith('urunad') || h.startsWith('malad') || h === 'ürünismi',
   unit: (h: string) => h === 'birim' || h === 'birimi',
@@ -262,6 +266,9 @@ export function planImport(wb: XLSX.WorkBook, ctx: ImportContext): ImportPlan {
         const unit = c.unit !== undefined ? unitOf(r[c.unit]) : null;
         const group = c.group !== undefined ? text(r[c.group]) : null;
         const note = c.note !== undefined ? text(r[c.note]) : null;
+        // An empty cost cell leaves the cost alone; it never wipes one out.
+        const costCell = c.cost !== undefined ? cellMoney(r[c.cost]) : null;
+        const cost = costCell !== null && costCell > 0 ? costCell : null;
         const known = (code && byCode.get(norm(code))) || byName.get(nameKey(name));
         if (known) {
           const prev = touched.get(known.id) ?? known;
@@ -272,10 +279,11 @@ export function planImport(wb: XLSX.WorkBook, ctx: ImportContext): ImportPlan {
             group: group ?? prev.group,
             code: code || prev.code,
             note: note ?? prev.note,
+            cost: cost ?? prev.cost ?? null,
             priceUpdatedAt: price !== known.price ? ctx.now : known.priceUpdatedAt,
             updatedAt: ctx.now,
           };
-          const same = next.price === known.price && next.unit === known.unit && next.group === known.group && next.code === known.code && next.note === known.note;
+          const same = next.price === known.price && next.unit === known.unit && next.group === known.group && next.code === known.code && next.note === known.note && next.cost === (known.cost ?? null);
           if (same) touched.delete(known.id);
           else touched.set(known.id, next);
         } else {
@@ -289,6 +297,7 @@ export function planImport(wb: XLSX.WorkBook, ctx: ImportContext): ImportPlan {
             group: group ?? '',
             code,
             note: note ?? '',
+            cost: cost ?? prev?.cost ?? null,
             priceUpdatedAt: ctx.now,
           });
         }
@@ -361,8 +370,8 @@ export function readWorkbook(base64: string): XLSX.WorkBook {
 /** A blank sheet he can fill in on a computer and import. */
 export function templateWorkbook(): XLSX.WorkBook {
   const wb = XLSX.utils.book_new();
-  const p = XLSX.utils.aoa_to_sheet([PRODUCT_HEADER, ['Örnek: Vida 4x40 (100 adet)', 'Vida', 'Paket', 85.5, '', '']]);
-  p['!cols'] = [34, 16, 9, 13, 16, 24].map((wch) => ({ wch }));
+  const p = XLSX.utils.aoa_to_sheet([PRODUCT_HEADER, ['Örnek: Vida 4x40 (100 adet)', 'Vida', 'Paket', 85.5, 70, '', '']]);
+  p['!cols'] = PRODUCT_WIDTHS.map((wch) => ({ wch }));
   const m = XLSX.utils.aoa_to_sheet([PARTY_HEADER, ['Örnek: Ahmet Usta', 'Müşteri', '05xx xxx xx xx', 'Cumhuriyet Mah. Atatürk Cad. No 5, Merkez', 1250, 'Bize borçlu', '']]);
   m['!cols'] = [28, 10, 16, 32, 13, 14, 24].map((wch) => ({ wch }));
   XLSX.utils.book_append_sheet(wb, p, 'Ürünler');
