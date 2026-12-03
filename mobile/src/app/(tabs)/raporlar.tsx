@@ -2,7 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { addDays, formatDate, MONTHS, MONTHS_SHORT, monthRange, weekRange, WEEKDAYS, fromISO } from '../../lib/dates';
-import { byCategory, formatQty, grossProfit, kdvSummary, periodTotals, salesBreakdown, topProducts, yearSeries, type CategorySlice } from '../../lib/ledger';
+import { byCategory, formatQty, grossProfit, kdvSummary, periodTotals, profitBy, salesBreakdown, topProducts, yearSeries, type CategorySlice } from '../../lib/ledger';
 import { unitLabel } from '../../lib/excel';
 import { formatTL } from '../../lib/money';
 import { useLedger } from '../../lib/store';
@@ -106,6 +106,11 @@ export default function Reports() {
     };
   }, [L.entries, L.categoryById, from, to]);
   const series = useMemo(() => yearSeries(L.entries, cur.y), [L.entries, cur.y]);
+  const [profitView, setProfitView] = useState<'group' | 'product'>('group');
+  const profitRows = useMemo(() => {
+    const groupOf = new Map(L.products.map((p) => [p.id, p.group]));
+    return profitBy(L.entries, from, to, profitView, (id) => (id && groupOf.get(id)) || '').slice(0, 10);
+  }, [L.entries, L.products, from, to, profitView]);
   const yearMax = Math.max(1, ...series.flatMap((p) => [p.income, p.expense]));
   const label =
     mode === 'tumu'
@@ -238,6 +243,32 @@ export default function Reports() {
                 Satılan malın kârı; kira, elektrik gibi giderler düşülmeden.
                 {profit.unknown > 0 ? ` Geliş fiyatı bilinmeyen ${formatTL(profit.unknown)} satış hesaba katılmadı.` : ''}
               </Text>
+              <Seg
+                label="Kâr dökümü"
+                compact
+                value={profitView}
+                onChange={setProfitView}
+                options={[
+                  { value: 'group', label: 'Gruplar' },
+                  { value: 'product', label: 'Ürünler' },
+                ]}
+              />
+              <List>
+                {profitRows.map((r) => (
+                  <Row
+                    key={r.key}
+                    title={r.name || 'Grupsuz'}
+                    sub={`Satış ${formatTL(r.revenue)} · %${r.pct.toLocaleString('tr-TR')}`}
+                    accessibilityLabel={`${r.name || 'Grupsuz'}: satış ${formatTL(r.revenue)}, ${r.profit < 0 ? 'zarar' : 'kâr'} ${formatTL(Math.abs(r.profit))}`}
+                    trailing={
+                      <Text style={[type.bodyStrong, { color: r.profit < 0 ? c.red : c.green, fontVariant: ['tabular-nums'] }]}>
+                        {r.profit < 0 ? '−' : ''}
+                        {formatTL(Math.abs(r.profit))}
+                      </Text>
+                    }
+                  />
+                ))}
+              </List>
             </Section>
           ) : (
             sales.cash + sales.credit > 0 && (
