@@ -5,6 +5,7 @@ import { newId } from './ids';
 import { accountBalances, isActive, kasaBalance, partyBalances, receivables } from './ledger';
 import { fillDemoCosts } from './demo';
 import { EMPTY_SHOP } from './documents';
+import type { CostChange } from './purchase';
 import { stockLevels } from './stock';
 import type { Account, Category, CategoryKind, Cheque, ChequeStatus, Entry, ISODate, Kurus, LedgerData, Party, Product, Settings, ShopInfo, StockCount } from './types';
 
@@ -302,6 +303,21 @@ export async function setStockCountDeleted(id: string, deleted: boolean) {
   const next = { ...c, deletedAt: deleted ? Date.now() : null, updatedAt: Date.now() };
   set({ stockCounts: upsert(state.stockCounts, next) });
   await db.putRecord('stockCounts', next);
+}
+
+/**
+ * Applies the cost changes from a purchase, and if asked the matching selling-price raises.
+ * Returns an undo that puts both back.
+ */
+export async function applyCostChanges(changes: CostChange[], opts: { cost: boolean; price: boolean }): Promise<() => Promise<void>> {
+  const costs = opts.cost ? await setPrices(new Map(changes.map((x) => [x.productId, x.newCost])), 'cost') : new Map<string, Kurus | null>();
+  const prices = opts.price
+    ? await setPrices(new Map(changes.filter((x) => x.pct !== null).map((x) => [x.productId, x.newPrice])), 'price')
+    : new Map<string, Kurus | null>();
+  return async () => {
+    await setPrices(costs, 'cost');
+    await setPrices(prices, 'price');
+  };
 }
 
 /* ── Product groups ─────────────────────────────────────── */

@@ -6,12 +6,15 @@ import { Pressable, Text, View } from 'react-native';
 import { addDays, formatDate, fromISO, toISO } from '../lib/dates';
 import { canReceipt } from '../lib/documents';
 import { parseSpoken } from '../lib/voice';
-import { ENTRY_META, entryTone } from '../lib/ledger';
+import { ENTRY_META, entryTone, itemsTotal } from '../lib/ledger';
+import { planCostChanges } from '../lib/purchase';
 import { formatSigned, formatTL, kdvOfGross } from '../lib/money';
-import { cancelEntry, restoreEntry, saveCategory, saveEntry, saveParty, useLedger } from '../lib/store';
+import { applyCostChanges, cancelEntry, restoreEntry, saveCategory, saveEntry, saveParty, useLedger } from '../lib/store';
 import type { CategoryKind, EntryType, KdvRate, Kurus, PartyKind, PayMethod } from '../lib/types';
 import { AmountField, Banner, Btn, Chips, Field, Icon, Input, List, PersonDisc, Row, SearchBox, Seg, Stamp, TopBar } from './components';
 import { AccountPicker } from './AccountPicker';
+import { askCostChanges } from './CostChangeDialog';
+import { ProductCart, newLineKey, type CartLine } from './ProductCart';
 import { confirmDialog, toast } from './feedback';
 import { ReceiptBtn } from './DocumentView';
 import { VoiceBtn } from './VoiceBtn';
@@ -171,6 +174,11 @@ export function EntryForm(props: { type?: string; id?: string; partyId?: string 
   const [note, setNote] = useState(existing?.note ?? '');
   const [tried, setTried] = useState(false);
   const [saving, setSaving] = useState(false);
+  // Purchases can be entered product by product; the amount is then the lines' total.
+  const canItemise = type === 'alis' || type === 'gider';
+  const [itemised, setItemised] = useState(!!existing?.items?.length);
+  const [lines, setLines] = useState<CartLine[]>(() => (existing?.items ?? []).map((i) => ({ ...i, key: newLineKey() })));
+  const malAlimi = L.activeCategories.find((x) => x.kind === 'gider' && x.name === 'Mal alımı')?.id ?? null;
 
   if (!type || !meta || (props.id && !existing)) {
     return (
@@ -182,7 +190,9 @@ export function EntryForm(props: { type?: string; id?: string; partyId?: string 
 
   const isVoid = existing?.deletedAt != null;
   const effectiveDate = dateMode === 'bugun' ? t : dateMode === 'dun' ? addDays(t, -1) : date;
-  const amountError = tried && (amount === null || amount <= 0) ? 'Tutarı yazın.' : null;
+  const useLines = canItemise && itemised;
+  const finalAmount = useLines ? itemsTotal(lines) : amount;
+  const amountError = tried && (finalAmount === null || finalAmount <= 0) ? (useLines ? 'Ürün ekleyin.' : 'Tutarı yazın.') : null;
   const partyError = tried && meta.needsParty && !partyId ? 'Kişiyi seçin ya da ekleyin.' : null;
   const kdvRate = Number(kdv) as KdvRate;
   const partyKind: PartyKind = type === 'veresiye' || type === 'tahsilat' || type === 'acilisAlacak' ? 'musteri' : 'tedarikci';
@@ -192,15 +202,17 @@ export function EntryForm(props: { type?: string; id?: string; partyId?: string 
 
   const submit = async () => {
     setTried(true);
-    if (amount === null || amount <= 0 || (meta.needsParty && !partyId)) {
+    if (finalAmount === null || finalAmount <= 0 || (meta.needsParty && !partyId)) {
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
       return;
     }
     setSaving(true);
+    const items = useLines ? lines.map(({ key: _k, ...i }) => i) : null;
     const saved = await saveEntry({
       ...(existing ?? {}),
       type,
-      amount,
+      amount: finalAmount,
+      items,
       date: effectiveDate,
       categoryId: meta.categoryKind ? categoryId : null,
       partyId: meta.needsParty ? partyId : null,
@@ -220,6 +232,19 @@ export function EntryForm(props: { type?: string; id?: string; partyId?: string 
       toast(`Kaydedildi: ${shown}`, canReceipt(saved) && saved.partyId ? [receipt, undo] : undo, canReceipt(saved) && saved.partyId ? 7000 : 5000);
     }
     goBack();
+    // An itemised purchase may bring new cost prices: offer to save them (and raise selling prices).
+    const changes = items ? planCostChanges(items, L.products) : [];
+    if (changes.length > 0) {
+      const choice = await askCostChanges(changes);
+      if (choice) {
+        const undoPrices = await applyCostChanges(changes, choice);
+        toast(
+          `${changes.length} ürünün ${choice.price ? 'geliş ve satış fiyatı' : choice.cost ? 'geliş fiyatı' : 'satış fiyatı'} güncellendi.`,
+          { label: 'Geri al', run: () => void undoPrices().then(() => toast('Eski fiyatlara dönüldü.')) },
+          8000,
+        );
+      }
+    }
   };
 
   /** Fills amount and person from a spoken sentence; he checks and saves himself. */
@@ -270,7 +295,34 @@ export function EntryForm(props: { type?: string; id?: string; partyId?: string 
         <Banner tone="red" text="Bu kayıt iptal edildi. Hesaplara katılmıyor." action={<Stamp large />} />
       )}
 
-      <AmountField value={amount} onChange={setAmount} error={amountError} autoFocus={!existing} />
+      {canItemise && !isVoid && (
+        <Btn
+          label={useLines ? 'Tutarı elle yaz' : 'Ürün ürün gir'}
+          icon={useLines ? 'cash' : 'format-list-bulleted'}
+          variant="outline"
+          onPress={() => {
+            void Haptics.selectionAsync();
+            if (!useLines && type === 'gider' && !categoryId && malAlimi) setCategoryId(malAlimi);
+            setItemised(!useLines);
+          }}
+        />
+      )}
+      {useLines ? (
+        <ProductCart
+          lines={lines}
+          onLines={setLines}
+          priceOf={(p) => p.cost ?? 0}
+          costOf={() => null}
+          disabled={isVoid}
+          error={amountError}
+          emptyHint="Aldığınız ürünlere dokunun; fiyatı geliş fiyatıyla başlar, satırdan değiştirebilirsiniz."
+          scanTitle="Alışa ürün ekle"
+          freePlaceholder="Ne aldınız? (isteğe bağlı)"
+          recentFrom={['alis', 'gider']}
+        />
+      ) : (
+        <AmountField value={amount} onChange={setAmount} error={amountError} autoFocus={!existing} />
+      )}
 
       {meta.needsParty && <PartyPicker value={partyId} onChange={setPartyId} kind={partyKind} error={partyError} />}
 
