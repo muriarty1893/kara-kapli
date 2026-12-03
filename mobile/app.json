@@ -2,7 +2,7 @@
   "expo": {
     "name": "Hesap Defteri",
     "slug": "kara-kapli",
-    "version": "1.4.0",
+    "version": "1.5.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -13,7 +13,7 @@
     "android": {
       "package": "com.karakapli.defter",
       "allowBackup": true,
-      "versionCode": 9,
+      "versionCode": 10,
       "adaptiveIcon": {
         "backgroundColor": "#1d3c8f",
         "foregroundImage": "./assets/android-icon-foreground.png",
