@@ -1,11 +1,11 @@
 import { ENTRY_META } from './ledger';
 import { formatNumber, kdvOfGross } from './money';
 import { formatDateNumeric } from './dates';
-import type { Account, Category, Cheque, Entry, LedgerData, Party, Product, ShopInfo } from './types';
+import type { Account, Category, Cheque, Entry, LedgerData, Party, Product, ShopInfo, StockCount } from './types';
 
 export const BACKUP_APP = 'kara-kapli';
-/** 2 added products, 3 extra bank accounts. Older files still restore, with those lists empty. */
-export const BACKUP_VERSION = 3;
+/** 2 added products, 3 extra bank accounts, 4 stock counts. Older files still restore, with those lists empty. */
+export const BACKUP_VERSION = 4;
 
 export interface BackupFile {
   app: typeof BACKUP_APP;
@@ -63,6 +63,10 @@ export function readBackup(raw: unknown): BackupFile {
     categories: check<Category>(d.categories, 'kategoriler', (r) => isStr(r.name) && (r.kind === 'gelir' || r.kind === 'gider')),
     products: d.products === undefined ? [] : check<Product>(d.products, 'ürünler', (r) => isStr(r.name) && isKurus(r.price)),
     accounts: d.accounts === undefined ? [] : check<Account>(d.accounts, 'banka hesapları', (r) => isStr(r.name)),
+    stockCounts:
+      d.stockCounts === undefined
+        ? []
+        : check<StockCount>(d.stockCounts, 'stok sayımları', (r) => isStr(r.productId) && Number.isFinite(r.qty) && (r.qty as number) >= 0 && isDate(r.date)),
   };
   return {
     app: BACKUP_APP,

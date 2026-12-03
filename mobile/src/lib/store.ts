@@ -5,7 +5,8 @@ import { newId } from './ids';
 import { accountBalances, isActive, kasaBalance, partyBalances, receivables } from './ledger';
 import { fillDemoCosts } from './demo';
 import { EMPTY_SHOP } from './documents';
-import type { Account, Category, CategoryKind, Cheque, ChequeStatus, Entry, Kurus, LedgerData, Party, Product, Settings, ShopInfo } from './types';
+import { stockLevels } from './stock';
+import type { Account, Category, CategoryKind, Cheque, ChequeStatus, Entry, ISODate, Kurus, LedgerData, Party, Product, Settings, ShopInfo, StockCount } from './types';
 
 export const DEFAULT_SETTINGS: Settings = {
   businessName: '',
@@ -49,6 +50,7 @@ let state: State = {
   categories: [],
   products: [],
   accounts: [],
+  stockCounts: [],
   settings: DEFAULT_SETTINGS,
   today: todayISO(),
 };
@@ -120,6 +122,7 @@ const deriveHasDemo = memoLast(
   (entries: Entry[], parties: Party[], cheques: Cheque[], products: Product[]) =>
     entries.some((e) => e.demo) || parties.some((p) => p.demo) || cheques.some((c) => c.demo) || products.some((p) => p.demo),
 );
+const deriveStock = memoLast((counts: StockCount[], entries: Entry[]) => stockLevels(counts, entries));
 
 function derive(s: State) {
   const activeParties = deriveActiveParties(s.parties);
@@ -140,6 +143,8 @@ function derive(s: State) {
     partyById: derivePartyById(s.parties),
     categoryById: deriveCategoryById(s.categories),
     hasDemo: deriveHasDemo(s.entries, s.parties, s.cheques, s.products),
+    /** Stock of tracked products (those with a count). Untracked products are absent. */
+    stockLevels: deriveStock(s.stockCounts, s.entries),
   };
 }
 const deriveState = memoLast(derive);
@@ -191,6 +196,7 @@ export async function init() {
     categories: cats,
     products: data.products,
     accounts: data.accounts,
+    stockCounts: data.stockCounts,
     settings: { ...DEFAULT_SETTINGS, ...(data.settings ?? {}), shop: { ...EMPTY_SHOP, ...(data.settings?.shop ?? {}) } },
     ready: true,
     today: todayISO(),
@@ -277,6 +283,25 @@ export async function setProductDeleted(id: string, deleted: boolean) {
   const next = { ...p, deletedAt: deleted ? Date.now() : null, updatedAt: Date.now() };
   set({ products: upsert(state.products, next) });
   await db.putRecord('products', next);
+}
+
+/* ── Stock counts ───────────────────────────────────────── */
+
+/** Records "this many on the shelf" for a product; its stock is worked out from here on. */
+export async function saveStockCount(productId: string, qty: number, date: ISODate = state.today, note = ''): Promise<StockCount> {
+  const c = stamp({ productId, qty: Math.max(0, Math.round(qty * 1000) / 1000), date, note, deletedAt: null }) as StockCount;
+  set({ stockCounts: upsert(state.stockCounts, c) });
+  await db.putRecord('stockCounts', c);
+  return c;
+}
+
+/** Cancels a count (the previous one applies again) or restores it. */
+export async function setStockCountDeleted(id: string, deleted: boolean) {
+  const c = state.stockCounts.find((x) => x.id === id);
+  if (!c) return;
+  const next = { ...c, deletedAt: deleted ? Date.now() : null, updatedAt: Date.now() };
+  set({ stockCounts: upsert(state.stockCounts, next) });
+  await db.putRecord('stockCounts', next);
 }
 
 /* ── Product groups ─────────────────────────────────────── */
@@ -450,7 +475,15 @@ export async function updateSettings(patch: Partial<Settings>) {
 }
 
 export function snapshot(): LedgerData {
-  return { entries: state.entries, parties: state.parties, cheques: state.cheques, categories: state.categories, products: state.products, accounts: state.accounts };
+  return {
+    entries: state.entries,
+    parties: state.parties,
+    cheques: state.cheques,
+    categories: state.categories,
+    products: state.products,
+    accounts: state.accounts,
+    stockCounts: state.stockCounts,
+  };
 }
 
 /** Replaces everything on the phone with `data`. Keeps this phone's PIN, text size and theme. */
@@ -483,6 +516,10 @@ export async function addData(data: Partial<LedgerData>) {
     await db.putMany('products', data.products);
     patch.products = [...state.products, ...data.products];
   }
+  if (data.stockCounts?.length) {
+    await db.putMany('stockCounts', data.stockCounts);
+    patch.stockCounts = [...state.stockCounts, ...data.stockCounts];
+  }
   set(patch);
 }
 
@@ -492,7 +529,9 @@ export async function removeDemo() {
   await db.deleteMany('parties', state.parties.filter((p) => p.demo).map((p) => p.id));
   await db.deleteMany('cheques', state.cheques.filter((c) => c.demo).map((c) => c.id));
   await db.deleteMany('products', state.products.filter((p) => p.demo).map((p) => p.id));
+  await db.deleteMany('stockCounts', state.stockCounts.filter((c) => c.demo).map((c) => c.id));
   set({
+    stockCounts: state.stockCounts.filter((c) => !c.demo),
     entries: state.entries.filter((e) => !e.demo),
     parties: state.parties.filter((p) => !p.demo),
     cheques: state.cheques.filter((c) => !c.demo),
@@ -503,6 +542,6 @@ export async function removeDemo() {
 export async function wipeEverything() {
   const categories = defaultCategories();
   const settings: Settings = { ...DEFAULT_SETTINGS, textSize: state.settings.textSize, theme: state.settings.theme };
-  await db.replaceAll({ entries: [], parties: [], cheques: [], categories, products: [], accounts: [] }, settings);
-  set({ entries: [], parties: [], cheques: [], categories, products: [], accounts: [], settings });
+  await db.replaceAll({ entries: [], parties: [], cheques: [], categories, products: [], accounts: [], stockCounts: [] }, settings);
+  set({ entries: [], parties: [], cheques: [], categories, products: [], accounts: [], stockCounts: [], settings });
 }

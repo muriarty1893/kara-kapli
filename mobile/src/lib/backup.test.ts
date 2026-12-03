@@ -34,6 +34,26 @@ describe('backup', () => {
   });
 });
 
+describe('backup stock counts', () => {
+  const sc = { id: 's1', createdAt: 1, updatedAt: 1, deletedAt: null, productId: 'v1', qty: 12.5, date: '2026-12-01', note: '' };
+  const withCounts: LedgerData = { ...data, stockCounts: [sc] };
+
+  it('round-trips stock counts', () => {
+    expect(readBackup(JSON.parse(JSON.stringify(makeBackup(withCounts, 'Murat')))).data.stockCounts).toEqual([sc]);
+  });
+
+  it('a version 3 file restores with no counts', () => {
+    const v3 = JSON.parse(JSON.stringify({ ...makeBackup(withCounts, ''), version: 3 }));
+    delete v3.data.stockCounts;
+    expect(readBackup(v3).data.stockCounts).toEqual([]);
+  });
+
+  it('rejects a count with negative qty', () => {
+    const bad = JSON.parse(JSON.stringify(makeBackup({ ...data, stockCounts: [{ ...sc, qty: -1 }] }, '')));
+    expect(() => readBackup(bad)).toThrow(BackupError);
+  });
+});
+
 describe('csv', () => {
   it('writes Excel-friendly Turkish CSV', () => {
     const csv = entriesToCsv([entry], new Map([[party.id, party]]), new Map([[cat.id, cat]]));
