@@ -70,6 +70,7 @@ export default function PriceUpdate() {
     }
     setIndex(k);
     setPrice(valueOf(L.products.find((p) => p.id === order[k]), field));
+    setCounting(false);
   };
 
   /** Saves `value` (default: the typed price). A quick-raise tap saves straight away and moves on. */

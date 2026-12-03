@@ -33,3 +33,10 @@ export function planCostChanges(items: SaleItem[], products: Product[]): CostCha
   }
   return out;
 }
+
+/** Why an itemised purchase can't be saved yet, in his words; null when it can. */
+export function purchaseLinesError(items: SaleItem[]): string | null {
+  if (items.length === 0) return 'Ürün ekleyin.';
+  const unpriced = items.find((i) => i.unitPrice <= 0);
+  return unpriced ? `Fiyatı yazılmamış ürün var: ${unpriced.name}. Satıra dokunup alış fiyatını yazın.` : null;
+}

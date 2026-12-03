@@ -7,7 +7,7 @@ import { addDays, formatDate, fromISO, toISO } from '../lib/dates';
 import { canReceipt } from '../lib/documents';
 import { parseSpoken } from '../lib/voice';
 import { ENTRY_META, entryTone, itemsTotal } from '../lib/ledger';
-import { planCostChanges } from '../lib/purchase';
+import { planCostChanges, purchaseLinesError } from '../lib/purchase';
 import { formatSigned, formatTL, kdvOfGross } from '../lib/money';
 import { applyCostChanges, cancelEntry, restoreEntry, saveCategory, saveEntry, saveParty, useLedger } from '../lib/store';
 import type { CategoryKind, EntryType, KdvRate, Kurus, PartyKind, PayMethod } from '../lib/types';
@@ -192,7 +192,8 @@ export function EntryForm(props: { type?: string; id?: string; partyId?: string 
   const effectiveDate = dateMode === 'bugun' ? t : dateMode === 'dun' ? addDays(t, -1) : date;
   const useLines = canItemise && itemised;
   const finalAmount = useLines ? itemsTotal(lines) : amount;
-  const amountError = tried && (finalAmount === null || finalAmount <= 0) ? (useLines ? 'Ürün ekleyin.' : 'Tutarı yazın.') : null;
+  const linesError = useLines ? purchaseLinesError(lines) : null;
+  const amountError = !tried ? null : useLines ? linesError : finalAmount === null || finalAmount <= 0 ? 'Tutarı yazın.' : null;
   const partyError = tried && meta.needsParty && !partyId ? 'Kişiyi seçin ya da ekleyin.' : null;
   const kdvRate = Number(kdv) as KdvRate;
   const partyKind: PartyKind = type === 'veresiye' || type === 'tahsilat' || type === 'acilisAlacak' ? 'musteri' : 'tedarikci';
@@ -202,7 +203,7 @@ export function EntryForm(props: { type?: string; id?: string; partyId?: string 
 
   const submit = async () => {
     setTried(true);
-    if (finalAmount === null || finalAmount <= 0 || (meta.needsParty && !partyId)) {
+    if (finalAmount === null || finalAmount <= 0 || linesError || (meta.needsParty && !partyId)) {
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
       return;
     }

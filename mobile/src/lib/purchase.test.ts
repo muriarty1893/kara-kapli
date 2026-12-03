@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { planCostChanges } from './purchase';
+import { planCostChanges, purchaseLinesError } from './purchase';
 import type { Product, SaleItem } from './types';
 
 const product = (over: Partial<Product>): Product => ({
@@ -32,5 +32,17 @@ describe('planCostChanges', () => {
 
   it('the last line wins when a product appears twice', () => {
     expect(planCostChanges([line('p1', 6300), line('p1', 6600)], [product({})])[0].newCost).toBe(6600);
+  });
+});
+
+describe('purchaseLinesError', () => {
+  it('asks for products when the cart is empty', () => {
+    expect(purchaseLinesError([])).toBe('Ürün ekleyin.');
+  });
+  it('asks for the price when a line has none', () => {
+    expect(purchaseLinesError([line('p1', 6600), line('p2', 0)])).toBe('Fiyatı yazılmamış ürün var: p2. Satıra dokunup alış fiyatını yazın.');
+  });
+  it('is null when every line has a price', () => {
+    expect(purchaseLinesError([line('p1', 6600)])).toBeNull();
   });
 });
