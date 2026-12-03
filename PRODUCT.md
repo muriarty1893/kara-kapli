@@ -39,6 +39,9 @@ Confirmed:
 - Reports by day, month, year and by category.
 - Products carry an optional cost price (geliş fiyatı). Each sale line keeps the cost at the time of sale, so reports show profit on goods sold. Price raises apply to the selling price, the cost or both.
 - A price list (katalog) to send to customers, with selling prices only; cost prices must never reach anything a customer sees.
+- Optional stock per product: worked out from the latest count plus later sales (−) and itemised purchases (+); it stops at 0 and then asks for a count, and never blocks a sale. No low-stock warnings (his choice).
+- Purchases (credit or cash) can optionally be entered product by product; afterwards the app asks whether to update cost prices and raise selling prices by the same %.
+- Reports show profit per product group and per product.
 - Data lives only on the phone; backup and restore via an exported file.
 - Works offline; installable to the home screen.
 

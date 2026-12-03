@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { buildDemo, fillDemoCosts } from './demo';
-import { grossProfit } from './ledger';
+import { grossProfit, itemsTotal } from './ledger';
+import { stockLevels } from './stock';
 import type { Entry, Product } from './types';
 
 // vi.mock is hoisted above the imports by vitest.
@@ -16,10 +17,24 @@ describe('example data', () => {
   it('has costs on its products and sale lines, so the profit report shows something', () => {
     expect(products.filter((p) => p.cost).length).toBeGreaterThan(10);
     expect(products.every((p) => p.cost === null || p.cost! < p.price)).toBe(true);
-    const lines = entries.flatMap((e) => e.items ?? []);
+    const lines = entries.filter((e) => e.type === 'gelir' || e.type === 'veresiye').flatMap((e) => e.items ?? []);
     expect(lines.length).toBeGreaterThan(0);
     for (const l of lines) expect(l.unitCost).toBe(products.find((p) => p.id === l.productId)!.cost ?? null);
     expect(grossProfit(entries, '0000-01-01', '9999-12-31').profit).toBeGreaterThan(0);
+  });
+
+  it('demo has tracked stock and one product needs a count', () => {
+    const levels = stockLevels(demo.stockCounts!, entries);
+    expect(levels.size).toBeGreaterThan(10);
+    expect(levels.size).toBeLessThan(products.length);
+    expect([...levels.values()].some((l) => l.needsCount)).toBe(true);
+    expect(demo.stockCounts!.every((c) => c.demo)).toBe(true);
+  });
+
+  it('itemised demo purchases total their lines', () => {
+    const purchases = entries.filter((e) => e.type === 'alis' && e.items?.length);
+    expect(purchases.length).toBeGreaterThan(3);
+    for (const e of purchases) expect(e.amount).toBe(itemsTotal(e.items!));
   });
 
   it('fills in costs on example data saved before costs existed, and nothing else', () => {

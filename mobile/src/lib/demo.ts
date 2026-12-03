@@ -1,7 +1,7 @@
 import { addDays } from './dates';
 import { newId } from './ids';
 import { itemsTotal } from './ledger';
-import type { Category, Cheque, Entry, EntryType, Kurus, LedgerData, Party, PayMethod, Product, ProductUnit, SaleItem } from './types';
+import type { Category, Cheque, Entry, EntryType, Kurus, LedgerData, Party, PayMethod, Product, ProductUnit, SaleItem, StockCount } from './types';
 
 /**
  * The example catalogue: name, selling price, cost (geliş fiyatı), unit, group. Margins differ
@@ -73,6 +73,31 @@ export function buildDemo(today: string, categories: Category[]): Partial<Ledger
     note: '',
     priceUpdatedAt: now - 20 * 86_400_000,
   }));
+  // Stock: counted on the first day for every product but one (left untracked on purpose). Teflon
+  // bant gets a small count, so it sells out and shows "Sayım gerekli".
+  const startDay = addDays(today, -62);
+  const stockCounts: StockCount[] = products
+    .filter((p) => p.name !== 'Su tesisatı dirseği')
+    .map((p) => ({
+      ...base(),
+      productId: p.id,
+      qty: p.name === 'Teflon bant' ? 2 : p.unit === 'metre' ? between(150, 300, 10) : p.unit === 'kg' ? between(20, 40) : between(20, 60),
+      date: startDay,
+      note: 'Açılış sayımı',
+    }));
+  /** A weekly wholesaler delivery: a few products at cost, in bulk. */
+  const delivery = (): SaleItem[] => {
+    const lines: SaleItem[] = [];
+    const n = between(2, 4);
+    for (let i = 0; i < n; i++) {
+      const p = pick(products.filter((x) => x.cost));
+      if (lines.some((l) => l.productId === p.id)) continue;
+      const qty = p.unit === 'metre' ? between(50, 100, 10) : p.unit === 'kg' ? between(10, 20) : between(10, 30);
+      lines.push({ productId: p.id, name: p.name, qty, unit: p.unit, unitPrice: p.cost!, unitCost: null });
+    }
+    return lines;
+  };
+
   const basket = (): SaleItem[] => {
     const lines: SaleItem[] = [];
     const n = between(1, 3);
@@ -144,7 +169,10 @@ export function buildDemo(today: string, categories: Category[]): Partial<Ledger
     if (rnd() < 0.28) settle(customers, 'tahsilat', 20000, 120000, date, pick(['nakit', 'havale'] as PayMethod[]));
     if (rnd() < 0.5) add('gider', between(3000, 9000, 50), date, { categoryId: cat('Çay, yemek'), method: 'nakit' });
     if (rnd() < 0.12) add('gider', between(30000, 90000, 100), date, { categoryId: cat('Yakıt, ulaşım'), method: 'kart' });
-    if (dow === 2) credit(suppliers[0], between(350000, 900000, 1000), date, 'alis', { categoryId: cat('Mal alımı'), kdvRate: 20, note: 'Haftalık mal' });
+    if (dow === 2) {
+      const items = delivery();
+      credit(suppliers[0], itemsTotal(items), date, 'alis', { categoryId: cat('Mal alımı'), kdvRate: 20, note: 'Haftalık mal', items });
+    }
     if (dow === 4 && rnd() < 0.6) credit(suppliers[1], between(120000, 400000, 1000), date, 'alis', { categoryId: cat('Mal alımı'), kdvRate: 10 });
     if (dow === 5 && rnd() < 0.7) settle(suppliers.slice(0, 2), 'odeme', 300000, 700000, date, 'havale');
     if (date.endsWith('-01')) {
@@ -174,7 +202,7 @@ export function buildDemo(today: string, categories: Category[]): Partial<Ledger
     chq({ kind: 'senet', direction: 'alinan', amount: 400000, dueDate: addDays(today, -20), partyId: customers[2].id, status: 'odendi', settledOn: addDays(today, -20) }),
   ];
 
-  return { entries, parties: [...customers, ...suppliers], cheques, products };
+  return { entries, parties: [...customers, ...suppliers], cheques, products, stockCounts };
 }
 
 /**

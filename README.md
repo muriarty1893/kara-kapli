@@ -55,11 +55,13 @@ Hesap Defteri was built for one real shopkeeper, the author's father, and is sha
 **Prices and catalogue**
 - Product groups, codes and barcodes; **barcode scanning** in sales once products have codes.
 - **Cost price (geliş fiyatı)** next to the selling price, with the margin shown. Private: it never appears on a catalogue, receipt or statement.
+- **Optional stock counts**: enter how many are on the shelf (or count product by product); sales take from it and itemised purchases add to it. It never blocks a sale: when more is sold than counted, the product asks for a new count.
+- **Itemised purchases (optional)**: enter a wholesaler delivery product by product; the app offers to update cost prices and raise selling prices by the same percentage.
 - **Quick price updates**: walk through the list and tap +5 % … +100 %; each tap saves and moves on. Bulk raise or discount by group with a preview and one-tap undo. Both work on the selling price, the cost price, or both.
-- **Excel import and export** for products (with cost prices) and customers, including a blank template.
+- **Excel import and export** for products (with cost prices and stock) and customers, including a blank template.
 
 **Reports and safety**
-- Profit and loss by day, week, month and year; **profit on goods sold**, from the cost saved with each sale line; profit per best-selling product; cash vs. credit sales; spending by category; KDV (VAT) calculator.
+- Profit and loss by day, week, month and year; **profit on goods sold**, from the cost saved with each sale line; profit per best-selling product and per product group; cash vs. credit sales; spending by category; KDV (VAT) calculator.
 - WhatsApp payment reminders with a ready-written, polite message.
 - Backup to a single file through the share sheet, restore on a new phone, Android's automatic Google backup, and an optional 4-digit PIN lock.
 - Light and dark themes, haptics, reduced-motion support, and demo data you can clear in one tap.
