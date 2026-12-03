@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { stockLevels } from './stock';
+import { parseStockQty, stockLevels } from './stock';
 import type { Entry, EntryType, SaleItem, StockCount } from './types';
 
 let seq = 0;
@@ -76,5 +76,14 @@ describe('stockLevels', () => {
   it('lines without productId are ignored', () => {
     const levels = stockLevels([count('vida', 5, '2026-12-01')], [entry('gelir', '2026-12-02', [line(null, 3)])]);
     expect(levels.get('vida')?.qty).toBe(5);
+  });
+});
+
+describe('parseStockQty', () => {
+  it('reads whole and Turkish decimal numbers, including 0', () => {
+    expect(['12', '12,5', '0', ' 3.25 ', '1.250'].map(parseStockQty)).toEqual([12, 12.5, 0, 3.25, 1.25]);
+  });
+  it('is null for empty or invalid text', () => {
+    expect(['', '  ', '-2', 'on', '1,2,3'].map(parseStockQty)).toEqual([null, null, null, null, null]);
   });
 });

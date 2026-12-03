@@ -2,9 +2,10 @@ import * as Haptics from 'expo-haptics';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Text, View } from 'react-native';
-import { UNITS } from '../../lib/excel';
-import { findByBarcode, margin as marginOf } from '../../lib/ledger';
-import { saveProduct, setProductDeleted, useLedger } from '../../lib/store';
+import { UNITS, unitLabel } from '../../lib/excel';
+import { findByBarcode, formatQty, margin as marginOf } from '../../lib/ledger';
+import { parseStockQty } from '../../lib/stock';
+import { saveProduct, saveStockCount, setProductDeleted, useLedger } from '../../lib/store';
 import type { Kurus, ProductUnit } from '../../lib/types';
 import { AmountField, Btn, Chips, Field, Input, TopBar } from '../../ui/components';
 import { BarcodeScanner } from '../../ui/BarcodeScanner';
@@ -26,11 +27,15 @@ export default function ProductForm() {
   const [code, setCode] = useState(existing?.code ?? kod ?? '');
   const [scanning, setScanning] = useState(false);
   const [note, setNote] = useState(existing?.note ?? '');
+  const level = existing ? L.stockLevels.get(existing.id) : undefined;
+  const [stockText, setStockText] = useState(level ? formatQty(level.qty) : '');
   const [tried, setTried] = useState(false);
   // Bumped after "Kaydet, yenisini ekle" so the fields start empty again.
   const [round, setRound] = useState(0);
 
   const margin = marginOf(price, cost);
+  const stockQty = parseStockQty(stockText);
+  const stockError = tried && stockText.trim() !== '' && stockQty === null ? 'Stok bir sayı olmalı, örneğin 12 ya da 12,5.' : null;
   const nameError = tried && name.trim().length < 2 ? 'Ürünün adını yazın.' : null;
   const priceError = tried && (price === null || price < 0) ? 'Fiyatı yazın.' : null;
   const dup =
@@ -38,17 +43,20 @@ export default function ProductForm() {
 
   const submit = async (another: boolean) => {
     setTried(true);
-    if (name.trim().length < 2 || price === null || price < 0) {
+    if (name.trim().length < 2 || price === null || price < 0 || (stockText.trim() !== '' && stockQty === null)) {
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
       return;
     }
     const saved = await saveProduct({ ...(existing ?? {}), name: name.trim().replace(/\s+/g, ' '), price, cost, unit, group: group.trim(), code: code.trim(), note: note.trim() });
+    // A typed stock is a count from today; an unchanged number adds nothing.
+    if (stockQty !== null && (!level || level.qty !== stockQty || level.needsCount)) await saveStockCount(saved.id, stockQty);
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     if (another) {
       toast(`${saved.name} eklendi. Sıradakini yazın.`, undefined, 2500);
       setName('');
       setPrice(null);
       setCost(null);
+      setStockText('');
       setCode('');
       setNote('');
       setTried(false);
@@ -94,6 +102,25 @@ export default function ProductForm() {
       {margin && <Text style={[type.bodyStrong, { color: margin.diff >= 0 ? c.green : c.red, paddingHorizontal: space.s1 }]}>{margin.text}</Text>}
       <Field label="Neye göre satılıyor?">
         <Chips label="Birim" value={unit} onChange={setUnit} options={UNITS} />
+      </Field>
+      <Field
+        label="Stok (isteğe bağlı)"
+        error={stockError}
+        hint={
+          level?.needsCount
+            ? 'Satılan, stoktakinden fazlaydı. Raftakini sayıp yazın.'
+            : 'Elinizde kaç tane var? Yazarsanız satışta düşer, ürün ürün alışta artar. Boş bırakırsanız stok tutulmaz.'
+        }
+      >
+        <Input
+          key={`stok-${round}`}
+          value={stockText}
+          onChangeText={setStockText}
+          keyboardType="decimal-pad"
+          invalid={!!stockError}
+          accessibilityLabel="Stok"
+          placeholder={`Örn. 40 ${unitLabel(unit)}`}
+        />
       </Field>
       <Field label="Grup (isteğe bağlı)" hint="Aynı gruptakilere birlikte zam yapabilirsiniz.">
         <Input value={group} onChangeText={setGroup} autoCapitalize="sentences" placeholder="Örn. Vida, Boya, Elektrik" accessibilityLabel="Grup" />

@@ -2,7 +2,9 @@ import { router } from 'expo-router';
 import { memo, useDeferredValue, useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
 import { unitLabel } from '../../lib/excel';
+import { formatQty } from '../../lib/ledger';
 import { formatTL } from '../../lib/money';
+import type { StockLevel } from '../../lib/stock';
 import { useLedger } from '../../lib/store';
 import { Btn, Chips, Disc, Empty, List, Row, SearchBox, TopBar } from '../../ui/components';
 import { importFromExcel } from '../../ui/excelActions';
@@ -11,14 +13,18 @@ import type { Product } from '../../lib/types';
 import { space, useTheme } from '../../ui/theme';
 
 /** Memoised: typing in the search box re-draws only rows that come or go. */
-const ProductRow = memo(function ProductRow({ product: p }: { product: Product }) {
+const ProductRow = memo(function ProductRow({ product: p, stock }: { product: Product; stock?: StockLevel }) {
   const { c, type } = useTheme();
   return (
     <Row
       onPress={() => router.push(`/urunler/fiyat?id=${p.id}`)}
       leading={<Disc icon="tag-outline" tone="cobalt" />}
       title={p.name}
-      sub={[p.group, p.code, p.cost ? `Geliş ${formatTL(p.cost, p.cost % 100 !== 0)}` : ''].filter(Boolean).join(' · ') || undefined}
+      sub={
+        [p.group, p.code, p.cost ? `Geliş ${formatTL(p.cost, p.cost % 100 !== 0)}` : '', stock ? (stock.needsCount ? 'Sayım gerekli' : `Stok ${formatQty(stock.qty)}`) : '']
+          .filter(Boolean)
+          .join(' · ') || undefined
+      }
       accessibilityLabel={`${p.name}, ${formatTL(p.price, true)} ${unitLabel(p.unit)} başına. Fiyatı değiştir.`}
       trailing={
         <>
@@ -87,6 +93,13 @@ export default function Products() {
             <Btn label="Toplu zam" icon="percent-outline" variant="outline" compact style={{ flex: 1 }} onPress={() => router.push(`/urunler/zam?grup=${encodeURIComponent(groupParam)}`)} />
           </View>
           <Btn
+            label="Sırayla stok say"
+            icon="counter"
+            variant="outline"
+            compact
+            onPress={() => list.length > 0 && router.push(`/urunler/sayim?grup=${encodeURIComponent(groupParam)}&q=${encodeURIComponent(q.trim())}`)}
+          />
+          <Btn
             label="Müşteriye katalog gönder"
             icon="book-open-variant"
             variant="outline"
@@ -110,7 +123,7 @@ export default function Products() {
               </Text>
               <List>
                 {list.slice(0, shown).map((p) => (
-                  <ProductRow key={p.id} product={p} />
+                  <ProductRow key={p.id} product={p} stock={L.stockLevels.get(p.id)} />
                 ))}
               </List>
               {list.length > 300 && (

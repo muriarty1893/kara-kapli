@@ -4,11 +4,12 @@ import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { formatDate, toISO } from '../../lib/dates';
 import { unitLabel } from '../../lib/excel';
-import { bumpPrice, margin, priceStep } from '../../lib/ledger';
+import { bumpPrice, formatQty, margin, priceStep } from '../../lib/ledger';
+import { parseStockQty } from '../../lib/stock';
 import { formatTL } from '../../lib/money';
-import { setPrices, useLedger, type PriceField } from '../../lib/store';
+import { saveStockCount, setPrices, setStockCountDeleted, useLedger, type PriceField } from '../../lib/store';
 import type { Kurus, Product } from '../../lib/types';
-import { AmountField, Banner, Btn, Field, Plate, Seg, TopBar } from '../../ui/components';
+import { AmountField, Banner, Btn, Field, Input, Plate, Seg, TopBar } from '../../ui/components';
 import { goBack } from '../../ui/EntryForm';
 import { toast } from '../../ui/feedback';
 import { Screen } from '../../ui/shell';
@@ -41,6 +42,8 @@ export default function PriceUpdate() {
   const [field, setFieldState] = useState<PriceField>(alan === 'gelis' ? 'cost' : 'price');
   const [price, setPrice] = useState<Kurus | null>(valueOf(product, field));
   const isCost = field === 'cost';
+  const [counting, setCounting] = useState(false);
+  const [countText, setCountText] = useState('');
   const setField = (f: PriceField) => {
     setFieldState(f);
     setPrice(valueOf(product, f));
@@ -96,6 +99,18 @@ export default function PriceUpdate() {
   };
 
   const profit = margin(product.price, product.cost);
+  const level = L.stockLevels.get(product.id);
+  const countQty = parseStockQty(countText);
+  const saveCount = async () => {
+    if (countQty === null) {
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      return;
+    }
+    const c = await saveStockCount(product.id, countQty);
+    void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    setCounting(false);
+    toast(`${product.name}: stok ${formatQty(countQty)} ${unitLabel(product.unit)}.`, { label: 'Geri al', run: () => void setStockCountDeleted(c.id, true) });
+  };
   const footer = walking ? (
     <View style={{ flexDirection: 'row', gap: space.s3 }}>
       <Btn label={last ? 'Bitir' : 'Atla'} variant="outline" style={{ flex: 1 }} onPress={() => next(index + 1)} />
@@ -114,6 +129,37 @@ export default function PriceUpdate() {
         </Text>
         {profit && <Text style={[type.bodySmall, { color: c.ink3 }]}>{profit.text}</Text>}
         <Text style={[type.bodySmall, { color: c.ink3 }]}>Son değişiklik: {formatDate(toISO(new Date(product.priceUpdatedAt)))}</Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.s2, marginTop: space.s1 }}>
+          <Text style={[type.bodyStrong, { color: level?.needsCount ? c.red : level ? c.ink : c.ink3, flex: 1 }]}>
+            {!level ? 'Stok tutulmuyor' : level.needsCount ? 'Sayım gerekli' : `Stok: ${formatQty(level.qty)} ${unitLabel(product.unit)}`}
+          </Text>
+          <Btn
+            label={counting ? 'Vazgeç' : level ? 'Say' : 'Stok gir'}
+            icon={counting ? 'close' : 'counter'}
+            variant="text"
+            compact
+            onPress={() => {
+              setCountText(level && !level.needsCount ? formatQty(level.qty) : '');
+              setCounting(!counting);
+            }}
+          />
+        </View>
+        {counting && (
+          <View style={{ flexDirection: 'row', gap: space.s2, alignItems: 'center' }}>
+            <Input
+              style={{ flex: 1 }}
+              value={countText}
+              onChangeText={setCountText}
+              keyboardType="decimal-pad"
+              autoFocus
+              selectTextOnFocus
+              invalid={countText.trim() !== '' && countQty === null}
+              accessibilityLabel={`Raftaki miktar (${unitLabel(product.unit)})`}
+              placeholder={`Kaç ${unitLabel(product.unit)} var?`}
+            />
+            <Btn label="Kaydet" compact disabled={countQty === null} onPress={() => void saveCount()} />
+          </View>
+        )}
       </Plate>
 
       {/* key: a fresh field per product, so its text and selection reset when walking on. */}

@@ -50,3 +50,9 @@ export function stockLevels(counts: StockCount[], entries: Entry[]): Map<string,
   }
   return out;
 }
+
+/** A typed stock quantity: "12", "12,5" or "3.25" (0 allowed). Null when empty or not a quantity. */
+export function parseStockQty(text: string): number | null {
+  const t = text.trim();
+  return /^\d+(?:[.,]\d+)?$/.test(t) ? round3(Number(t.replace(',', '.'))) : null;
+}
