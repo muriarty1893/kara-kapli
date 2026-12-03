@@ -410,6 +410,40 @@ export function topProducts(entries: Entry[], from: ISODate, to: ISODate, limit 
   return [...map.values()].sort((a, b) => b.total - a.total).slice(0, limit);
 }
 
+export interface ProfitRow {
+  key: string;
+  name: string;
+  /** Sales of lines whose cost is known. */
+  revenue: Kurus;
+  profit: Kurus;
+  /** Profit as a share of those sales, one decimal. */
+  pct: number;
+}
+
+/**
+ * Profit per product or per product group in a period, from sale lines that saved a cost.
+ * Loss-making rows come first (biggest loss first), then the rest by profit. `groupOf` names the
+ * group of a product id ('' for none).
+ */
+export function profitBy(entries: Entry[], from: ISODate, to: ISODate, by: 'product' | 'group', groupOf: (productId: string | null) => string): ProfitRow[] {
+  const map = new Map<string, ProfitRow>();
+  for (const e of entries) {
+    if (!isActive(e) || e.date < from || e.date > to || !e.items || !isIncome(e)) continue;
+    for (const i of e.items) {
+      const cost = lineCost(i);
+      if (cost === null) continue;
+      const key = by === 'group' ? groupOf(i.productId).trim() : (i.productId ?? `ad:${i.name.toLocaleLowerCase('tr-TR')}`);
+      const row = map.get(key) ?? { key, name: by === 'group' ? key : i.name, revenue: 0, profit: 0, pct: 0 };
+      row.revenue += lineTotal(i);
+      row.profit += lineTotal(i) - cost;
+      map.set(key, row);
+    }
+  }
+  const rows = [...map.values()];
+  for (const r of rows) r.pct = r.revenue ? Math.round((r.profit / r.revenue) * 1000) / 10 : 0;
+  return rows.sort((a, b) => (a.profit < 0 || b.profit < 0 ? a.profit - b.profit : b.profit - a.profit));
+}
+
 /** Quantity in Turkish style: 3, 1,5, 0,25. */
 export function formatQty(q: number): string {
   return (Math.round(q * 1000) / 1000).toLocaleString('tr-TR', { maximumFractionDigits: 3 });

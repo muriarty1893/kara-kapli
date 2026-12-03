@@ -4,6 +4,7 @@ import {
   dueLevel,
   grossProfit,
   margin,
+  profitBy,
   topProducts,
   kasaBalance,
   kdvSummary,
@@ -191,5 +192,31 @@ describe('profit from sales', () => {
     expect(margin(12500, 10000)?.text.replace(/\s/g, ' ')).toBe('Kâr: 25,00 ₺ (%25)');
     expect(margin(9000, 10000)?.diff).toBe(-1000);
     expect(margin(9000, null)).toBeNull();
+  });
+});
+
+describe('profit by product and group', () => {
+  const item = (id: string, qty: number, unitPrice: number, unitCost?: number | null) => ({ productId: id, name: id, qty, unit: 'adet' as const, unitPrice, unitCost });
+  const groups: Record<string, string> = { vida: 'Bağlantı', dubel: 'Bağlantı', boya: 'Boya', fırça: '' };
+  const groupOf = (id: string | null) => (id && groups[id]) || '';
+  const es = [
+    entry('gelir', 0, { items: [item('vida', 2, 1000, 700), item('dubel', 1, 500, 300), item('fırça', 1, 400)] }),
+    entry('veresiye', 0, { partyId: 'p1', items: [item('boya', 1, 900, 1000)] }),
+    entry('alis', 0, { items: [item('vida', 10, 700)] }),
+  ];
+
+  it('profit by product skips lines without cost', () => {
+    const rows = profitBy(es, '2026-12-01', '2026-12-01', 'product', groupOf);
+    expect(rows.map((r) => r.key).sort()).toEqual(['boya', 'dubel', 'vida']);
+    expect(rows.find((r) => r.key === 'vida')).toEqual({ key: 'vida', name: 'vida', revenue: 2000, profit: 600, pct: 30 });
+  });
+
+  it('groups sum their products', () => {
+    const rows = profitBy(es, '2026-12-01', '2026-12-01', 'group', groupOf);
+    expect(rows.find((r) => r.key === 'Bağlantı')).toEqual({ key: 'Bağlantı', name: 'Bağlantı', revenue: 2500, profit: 800, pct: 32 });
+  });
+
+  it('losses come first', () => {
+    expect(profitBy(es, '2026-12-01', '2026-12-01', 'product', groupOf).map((r) => r.key)).toEqual(['boya', 'vida', 'dubel']);
   });
 });
