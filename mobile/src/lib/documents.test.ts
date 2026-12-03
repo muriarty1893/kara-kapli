@@ -126,7 +126,7 @@ describe('helpers', () => {
   });
   it('makes short receipt numbers', () => expect(docNumber('x-1a2b3c4d')).toBe('2B3C4D'));
   it('carries shop info through a backup file', () => {
-    const empty = { entries: [], parties: [], cheques: [], categories: [], products: [], accounts: [] };
+    const empty = { entries: [], parties: [], cheques: [], categories: [], products: [], accounts: [], stockCounts: [] };
     const back = readBackup(JSON.parse(JSON.stringify(makeBackup(empty, 'Murat', shop))));
     expect(back.shop).toEqual(shop);
     expect(readBackup(JSON.parse(JSON.stringify(makeBackup(empty, 'Murat')))).shop).toBeUndefined();

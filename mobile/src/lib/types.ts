@@ -99,6 +99,19 @@ export interface Product extends BaseRecord {
   priceUpdatedAt: number;
 }
 
+/**
+ * A stock count: "this many were on the shelf on this day". A product's stock is worked out from
+ * its latest count plus the product lines of later sales and purchases (see lib/stock.ts).
+ * Products without a count aren't tracked.
+ */
+export interface StockCount extends BaseRecord {
+  productId: string;
+  /** May be fractional (12,5 kg). Never negative. */
+  qty: number;
+  date: ISODate;
+  note: string;
+}
+
 export type PartyKind = 'musteri' | 'tedarikci';
 
 export interface Party extends BaseRecord {
@@ -170,4 +183,5 @@ export interface LedgerData {
   categories: Category[];
   products: Product[];
   accounts: Account[];
+  stockCounts: StockCount[];
 }
