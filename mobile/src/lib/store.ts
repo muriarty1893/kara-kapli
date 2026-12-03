@@ -371,7 +371,7 @@ export async function setPrices(prices: Map<string, Kurus | null>, field: PriceF
 }
 
 /** Adds and updates many records at once (Excel import). */
-export async function upsertMany(data: { products?: Product[]; parties?: Party[]; entries?: Entry[] }) {
+export async function upsertMany(data: { products?: Product[]; parties?: Party[]; entries?: Entry[]; stockCounts?: StockCount[] }) {
   const patch: Partial<State> = {};
   if (data.products?.length) {
     await db.putMany('products', data.products);
@@ -384,6 +384,10 @@ export async function upsertMany(data: { products?: Product[]; parties?: Party[]
   if (data.entries?.length) {
     await db.putMany('entries', data.entries);
     patch.entries = data.entries.reduce(upsert, state.entries);
+  }
+  if (data.stockCounts?.length) {
+    await db.putMany('stockCounts', data.stockCounts);
+    patch.stockCounts = data.stockCounts.reduce(upsert, state.stockCounts);
   }
   set(patch);
 }

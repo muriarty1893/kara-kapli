@@ -2,6 +2,7 @@ import { todayISO } from '../lib/dates';
 import { buildWorkbook, ImportError, planImport, readWorkbook, templateWorkbook, workbookToBase64, type ExportInput } from '../lib/excel';
 import { pickSpreadsheet, shareBase64, XLSX_MIME } from '../lib/files';
 import { newId } from '../lib/ids';
+import { stockLevels } from '../lib/stock';
 import { getState, upsertMany } from '../lib/store';
 import { confirmDialog, toast } from './feedback';
 
@@ -29,6 +30,7 @@ export function exportProductsToExcel() {
   const s = getState();
   return share(`urunler-${todayISO()}.xlsx`, {
     products: s.products.filter((p) => p.deletedAt === null),
+    stock: stockLevels(s.stockCounts, s.entries),
     partyById: new Map(),
     categoryById: new Map(),
   });
@@ -65,12 +67,13 @@ export async function importFromExcel(): Promise<boolean> {
   const lines = [
     plan.newProducts.length > 0 && `${plan.newProducts.length} yeni ürün eklenecek.`,
     plan.priceChanges > 0 && `${plan.priceChanges} ürünün fiyatı değişecek.`,
+    plan.counts.length > 0 && `${plan.counts.length} ürünün stoğu dosyadaki sayıya ayarlanacak.`,
     otherChanges > 0 && `${otherChanges} ürünün grubu ya da birimi güncellenecek.`,
     plan.newParties.length > 0 && `${plan.newParties.length} yeni kişi eklenecek${plan.openings.length > 0 ? `, ${plan.openings.length} kişinin eski bakiyesi yazılacak` : ''}.`,
     plan.knownParties > 0 && `${plan.knownParties} kişi zaten defterde; onlara dokunulmayacak.`,
     plan.skippedRows > 0 && `${plan.skippedRows} satır okunamadı ve atlanacak.`,
   ].filter(Boolean) as string[];
-  const nothing = plan.newProducts.length + plan.changedProducts.length + plan.newParties.length === 0;
+  const nothing = plan.newProducts.length + plan.changedProducts.length + plan.newParties.length + plan.counts.length === 0;
   if (nothing) {
     toast(plan.knownParties > 0 ? 'Dosyadaki her şey zaten defterde. Değişen bir şey yok.' : 'Dosyada eklenecek bir şey bulunamadı.', undefined, 7000);
     return false;
@@ -81,7 +84,7 @@ export async function importFromExcel(): Promise<boolean> {
     confirm: 'Yükle',
   });
   if (!ok) return false;
-  await upsertMany({ products: [...plan.newProducts, ...plan.changedProducts], parties: plan.newParties, entries: plan.openings });
+  await upsertMany({ products: [...plan.newProducts, ...plan.changedProducts], parties: plan.newParties, entries: plan.openings, stockCounts: plan.counts });
   toast('Excel dosyası yüklendi.');
   return true;
 }

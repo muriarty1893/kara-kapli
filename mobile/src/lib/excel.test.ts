@@ -58,6 +58,34 @@ describe('excel export → import', () => {
     expect(upd.changedProducts.map((p) => [p.name, p.price, p.cost]).sort()).toEqual([['Vida 4x40', 9000, 7000], ['Çivi', 4500, 3850]].sort());
   });
 
+  it('exports the current stock and leaves untracked empty', () => {
+    const wb = buildWorkbook({
+      products: [product({}), product({ id: 'p2', name: 'Çivi' })],
+      stock: new Map([['p1', { qty: 12.5, needsCount: false, countedAt: '2026-12-01' }]]),
+      partyById: new Map(),
+      categoryById: new Map(),
+    });
+    const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(wb.Sheets['Ürünler']);
+    expect(rows.map((r) => [r['Ürün adı'], r['Stok'] ?? ''])).toEqual([['Çivi', ''], ['Vida 4x40', 12.5]]);
+  });
+
+  it('imports "12,5" as a 12.5 count for the matched product', () => {
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Ürün', 'Fiyat', 'Stok'], ['Vida 4x40', 85.5, '12,5'], ['Yeni boya', 250, 3]]), 'Ürünler');
+    const plan = planImport(roundTrip(wb), ctx([product({})]));
+    const fresh = plan.newProducts.find((p) => p.name === 'Yeni boya')!;
+    expect(plan.counts.map((c) => [c.productId, c.qty, c.date])).toEqual([
+      ['p1', 12.5, '2026-12-01'],
+      [fresh.id, 3, '2026-12-01'],
+    ]);
+  });
+
+  it('empty Stok cell creates no count', () => {
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Ürün', 'Fiyat', 'Stok'], ['Vida 4x40', 85.5, '']]), 'Ürünler');
+    expect(planImport(roundTrip(wb), ctx([product({})])).counts).toEqual([]);
+  });
+
   it('ignores the template example rows', () => {
     const plan = planImport(roundTrip(templateWorkbook()), ctx());
     expect(plan.newProducts).toEqual([]);

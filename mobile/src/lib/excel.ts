@@ -2,7 +2,8 @@ import * as XLSX from 'xlsx';
 import { formatDateNumeric } from './dates';
 import { ENTRY_META, formatQty, lineTotal } from './ledger';
 import { parseAmount } from './money';
-import type { Category, Entry, Kurus, Party, PartyKind, Product, ProductUnit } from './types';
+import type { StockLevel } from './stock';
+import type { Category, Entry, Kurus, Party, PartyKind, Product, ProductUnit, StockCount } from './types';
 
 /*
  * Excel in and out. Export writes a real .xlsx with one sheet per list. Import reads
@@ -44,6 +45,8 @@ function sheet(rows: Record<string, string | number>[], header: string[], widths
 
 export interface ExportInput {
   products?: Product[];
+  /** Current stock of tracked products, for the "Stok" column. */
+  stock?: Map<string, StockLevel>;
   parties?: Party[];
   balances?: Map<string, Kurus>;
   entries?: Entry[];
@@ -52,8 +55,8 @@ export interface ExportInput {
   accountById?: Map<string, { name: string }>;
 }
 
-export const PRODUCT_HEADER = ['Ürün adı', 'Grup', 'Birim', 'Fiyat (₺)', 'Geliş fiyatı (₺)', 'Kod', 'Not'];
-const PRODUCT_WIDTHS = [34, 16, 9, 13, 15, 16, 24];
+export const PRODUCT_HEADER = ['Ürün adı', 'Grup', 'Birim', 'Stok', 'Fiyat (₺)', 'Geliş fiyatı (₺)', 'Kod', 'Not'];
+const PRODUCT_WIDTHS = [34, 16, 9, 8, 13, 15, 16, 24];
 export const PARTY_HEADER = ['Adı', 'Tür', 'Telefon', 'Adres', 'Bakiye (₺)', 'Durum', 'Not'];
 const ENTRY_HEADER = ['Tarih', 'Tür', 'Kişi', 'Kategori', 'Ödeme', 'Tutar (₺)', 'Ürünler', 'KDV %', 'Not', 'Durum'];
 
@@ -66,6 +69,7 @@ export function buildWorkbook(input: ExportInput): XLSX.WorkBook {
         'Ürün adı': p.name,
         Grup: p.group,
         Birim: UNIT_LABEL[p.unit] ?? p.unit,
+        Stok: input.stock?.get(p.id)?.qty ?? '',
         'Fiyat (₺)': lira(p.price),
         'Geliş fiyatı (₺)': p.cost ? lira(p.cost) : '',
         Kod: p.code,
@@ -144,6 +148,7 @@ function findCols<K extends string>(header: unknown[], spec: Record<K, (h: strin
 const PRODUCT_COLS = {
   // Before price: "Geliş fiyatı" also contains "fiyat", and the first matching key takes the column.
   cost: (h: string) => ['geliş', 'gelis', 'alış', 'alis', 'maliyet'].some((w) => h.startsWith(w)),
+  stock: (h: string) => h.startsWith('stok') || h === 'adetstok' || h === 'mevcut',
   price: (h: string) => h.includes('fiyat') || h === 'tutar' || h.startsWith('tutar'),
   name: (h: string) => ['ad', 'adı', 'adi', 'isim', 'ürün', 'urun', 'mal', 'malzeme'].includes(h) || h.startsWith('ürünad') || h.startsWith('urunad') || h.startsWith('malad') || h === 'ürünismi',
   unit: (h: string) => h === 'birim' || h === 'birimi',
@@ -188,6 +193,13 @@ function unitOf(v: unknown): ProductUnit | null {
   return null;
 }
 
+/** A stock quantity from a cell: a number, or text like "12,5". Null when empty or not a quantity. */
+function cellQty(v: unknown): number | null {
+  if (typeof v === 'number') return Number.isFinite(v) && v >= 0 ? Math.round(v * 1000) / 1000 : null;
+  const t = text(v).replace(/\s/g, '');
+  return /^\d+(?:[.,]\d+)?$/.test(t) ? Math.round(Number(t.replace(',', '.')) * 1000) / 1000 : null;
+}
+
 /** The template's example rows start with "Örnek:" and are never imported. */
 const isSample = (name: string) => /^örnek\s*:/i.test(name.toLocaleLowerCase('tr-TR'));
 const text = (v: unknown) => (v === null || v === undefined ? '' : String(v).trim());
@@ -204,6 +216,8 @@ function headerRow<K extends string>(rows: unknown[][], spec: Record<K, (h: stri
 
 export interface ImportPlan {
   newProducts: Product[];
+  /** Stock counts from a filled "Stok" column, dated the import day. */
+  counts: StockCount[];
   /** Existing products with their new values. */
   changedProducts: Product[];
   /** How many of the changed products got a new price. */
@@ -225,7 +239,7 @@ export interface ImportContext {
 }
 
 export function planImport(wb: XLSX.WorkBook, ctx: ImportContext): ImportPlan {
-  const plan: ImportPlan = { newProducts: [], changedProducts: [], priceChanges: 0, newParties: [], openings: [], knownParties: 0, skippedRows: 0 };
+  const plan: ImportPlan = { newProducts: [], counts: [], changedProducts: [], priceChanges: 0, newParties: [], openings: [], knownParties: 0, skippedRows: 0 };
   const base = () => ({ id: ctx.makeId(), createdAt: ctx.now, updatedAt: ctx.now, deletedAt: null });
 
   const activeProducts = ctx.products.filter((p) => p.deletedAt === null);
@@ -233,6 +247,7 @@ export function planImport(wb: XLSX.WorkBook, ctx: ImportContext): ImportPlan {
   const byName = new Map(activeProducts.map((p) => [nameKey(p.name), p]));
   const touched = new Map<string, Product>();
   const fresh = new Map<string, Product>();
+  const countFor = new Map<string, number>();
 
   const partyNames = new Map(ctx.parties.filter((p) => p.deletedAt === null).map((p) => [nameKey(p.name), p]));
   const freshParties = new Map<string, Party>();
@@ -269,7 +284,9 @@ export function planImport(wb: XLSX.WorkBook, ctx: ImportContext): ImportPlan {
         // An empty cost cell leaves the cost alone; it never wipes one out.
         const costCell = c.cost !== undefined ? cellMoney(r[c.cost]) : null;
         const cost = costCell !== null && costCell > 0 ? costCell : null;
+        const stockQty = c.stock !== undefined ? cellQty(r[c.stock]) : null;
         const known = (code && byCode.get(norm(code))) || byName.get(nameKey(name));
+        if (known && stockQty !== null) countFor.set(known.id, stockQty);
         if (known) {
           const prev = touched.get(known.id) ?? known;
           const next: Product = {
@@ -300,6 +317,7 @@ export function planImport(wb: XLSX.WorkBook, ctx: ImportContext): ImportPlan {
             cost: cost ?? prev?.cost ?? null,
             priceUpdatedAt: ctx.now,
           });
+          if (stockQty !== null) countFor.set(fresh.get(key)!.id, stockQty);
         }
       }
       continue;
@@ -353,6 +371,7 @@ export function planImport(wb: XLSX.WorkBook, ctx: ImportContext): ImportPlan {
     );
   }
   plan.newProducts = [...fresh.values()];
+  plan.counts = [...countFor].map(([productId, qty]) => ({ ...base(), productId, qty, date: ctx.today, note: 'Excel' }));
   plan.changedProducts = [...touched.values()];
   plan.priceChanges = plan.changedProducts.filter((p) => p.price !== ctx.products.find((x) => x.id === p.id)?.price).length;
   plan.newParties = [...freshParties.values()];
@@ -370,7 +389,7 @@ export function readWorkbook(base64: string): XLSX.WorkBook {
 /** A blank sheet he can fill in on a computer and import. */
 export function templateWorkbook(): XLSX.WorkBook {
   const wb = XLSX.utils.book_new();
-  const p = XLSX.utils.aoa_to_sheet([PRODUCT_HEADER, ['Örnek: Vida 4x40 (100 adet)', 'Vida', 'Paket', 85.5, 70, '', '']]);
+  const p = XLSX.utils.aoa_to_sheet([PRODUCT_HEADER, ['Örnek: Vida 4x40 (100 adet)', 'Vida', 'Paket', 40, 85.5, 70, '', '']]);
   p['!cols'] = PRODUCT_WIDTHS.map((wch) => ({ wch }));
   const m = XLSX.utils.aoa_to_sheet([PARTY_HEADER, ['Örnek: Ahmet Usta', 'Müşteri', '05xx xxx xx xx', 'Cumhuriyet Mah. Atatürk Cad. No 5, Merkez', 1250, 'Bize borçlu', '']]);
   m['!cols'] = [28, 10, 16, 32, 13, 14, 24].map((wch) => ({ wch }));
