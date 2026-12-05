@@ -57,6 +57,7 @@ export function entryDescription(e: Entry): string {
     acilisBorc: 'Devreden bakiye',
     gider: 'Gider',
     devir: 'Kasa devri',
+    iade: 'İade (mal geri geldi)',
   };
   let s = base[e.type];
   if ((e.type === 'tahsilat' || e.type === 'odeme') && e.method) s += ` (${METHOD[e.method]})`;

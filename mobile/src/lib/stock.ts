@@ -11,6 +11,8 @@ export interface StockLevel {
 /** Purchases add to stock: credit purchases from a wholesaler and cash purchases (gider). */
 export const isPurchase = (e: Entry) => e.type === 'alis' || e.type === 'gider';
 const isSale = (e: Entry) => e.type === 'gelir' || e.type === 'veresiye';
+/** Goods a customer brought back go back on the shelf. */
+const isReturn = (e: Entry) => e.type === 'iade';
 
 /** Orders records by day, then by when they were entered. */
 const order = (a: { date: ISODate; createdAt: number }, b: { date: ISODate; createdAt: number }) => a.date.localeCompare(b.date) || a.createdAt - b.createdAt;
@@ -33,7 +35,7 @@ export function stockLevels(counts: StockCount[], entries: Entry[]): Map<string,
   const out = new Map<string, StockLevel>();
   for (const [id, c] of latest) out.set(id, { qty: c.qty, needsCount: false, countedAt: c.date });
 
-  const moving = entries.filter((e) => isActive(e) && e.items?.length && (isSale(e) || isPurchase(e))).sort(order);
+  const moving = entries.filter((e) => isActive(e) && e.items?.length && (isSale(e) || isPurchase(e) || isReturn(e))).sort(order);
   for (const e of moving) {
     const sign = isSale(e) ? -1 : 1;
     for (const i of e.items!) {

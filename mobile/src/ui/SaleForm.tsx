@@ -83,6 +83,8 @@ export function SaleForm(props: { id?: string; partyId?: string | null }) {
       note: note.trim(),
       chequeId: existing?.chequeId ?? null,
       items,
+      // He has looked at it and saved it: a "kontrol edilecek" mark is done with.
+      check: null,
     });
     let paid: string | null = null;
     if (!existing && pay === 'veresiye' && paidNow && paidNow > 0) {

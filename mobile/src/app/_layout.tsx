@@ -6,6 +6,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import * as SystemUI from 'expo-system-ui';
 import { useEffect, useRef, useState } from 'react';
+import { bookPending } from '../lib/handwrittenReader';
 import { AppState, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { getState, init, useStore } from '../lib/store';
@@ -51,6 +52,14 @@ export default function RootLayout() {
   useEffect(() => {
     if (fontsLoaded && s.ready) void SplashScreen.hideAsync();
   }, [fontsLoaded, s.ready]);
+
+  // Handwritten receipts sent while the reader could not run (no model and no internet the
+  // first time) are read into the ledger once the app has settled.
+  useEffect(() => {
+    if (!s.ready) return;
+    const t = setTimeout(() => void bookPending(), 4000);
+    return () => clearTimeout(t);
+  }, [s.ready]);
 
   useEffect(() => {
     const sub = AppState.addEventListener('change', (st) => {

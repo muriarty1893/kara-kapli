@@ -21,12 +21,13 @@ export interface Lookups {
 export function entryTitle(e: Entry, l: Lookups): string {
   const party = e.partyId ? l.partyById.get(e.partyId) : undefined;
   const cat = e.categoryId ? l.categoryById.get(e.categoryId) : undefined;
-  if (ENTRY_META[e.type].needsParty) return party?.name ?? 'Silinmiş kişi';
+  if (ENTRY_META[e.type].needsParty) return party?.name ?? (e.partyId ? 'Silinmiş kişi' : 'Müşteri seçilmedi');
   return cat?.name ?? party?.name ?? ENTRY_META[e.type].verb;
 }
 
 export function entrySub(e: Entry, l: Lookups, withDate = false): string {
   const bits: string[] = [];
+  if (e.check && e.deletedAt === null) bits.push('Kontrol edilecek');
   if (withDate) bits.push(formatShort(e.date, l.today));
   const m = ENTRY_META[e.type];
   if (m.needsParty) {

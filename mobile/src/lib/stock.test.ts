@@ -87,3 +87,10 @@ describe('parseStockQty', () => {
     expect(['', '  ', '-2', 'on', '1,2,3'].map(parseStockQty)).toEqual([null, null, null, null, null]);
   });
 });
+
+describe('stockLevels, returns', () => {
+  it('puts goods a customer brought back on the shelf again', () => {
+    const levels = stockLevels([count('vida', 10, '2026-12-01')], [entry('veresiye', '2026-12-02', [line('vida', 3)]), entry('iade', '2026-12-03', [line('vida', 1)])]);
+    expect(levels.get('vida')?.qty).toBe(8);
+  });
+});

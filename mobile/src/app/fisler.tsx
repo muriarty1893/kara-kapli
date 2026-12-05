@@ -20,7 +20,7 @@ const Thumb = memo(function Thumb({ r, width }: { r: HandwrittenReceipt; width: 
     <Pressable
       onPress={() => router.push(`/fis/${r.id}`)}
       accessibilityRole="button"
-      accessibilityLabel={`${formatDayHeading(r.date)} saat ${formatClock(r.sentAt)} gönderilen fiş. Aç.`}
+      accessibilityLabel={`${formatDayHeading(r.date)} saat ${formatClock(r.sentAt)} gönderilen fiş${(r.marks?.length ?? 0) > 0 && !r.checked ? ', kontrol edilecek' : ''}. Aç.`}
       style={({ pressed }) => [styles.thumb, { width, opacity: pressed ? 0.7 : 1 }]}
     >
       {/* A long receipt shows its top, A5-shaped, so the grid stays even; the full one opens on tap. */}
@@ -29,6 +29,9 @@ const Thumb = memo(function Thumb({ r, width }: { r: HandwrittenReceipt; width: 
       </View>
       {(r.rows ?? ROWS) > ROWS && <Text style={[type.bodySmall, { color: c.ink3, textAlign: 'center', fontSize: 12 }]}>Uzun fiş</Text>}
       <Text style={[type.bodySmall, { color: c.ink2, textAlign: 'center', fontVariant: ['tabular-nums'] }]}>{formatClock(r.sentAt)}</Text>
+      {(r.marks?.length ?? 0) > 0 && !r.checked && (
+        <Text style={[type.tag, { color: c.mustardInk, textAlign: 'center' }]}>KONTROL EDİLECEK</Text>
+      )}
     </Pressable>
   );
 });

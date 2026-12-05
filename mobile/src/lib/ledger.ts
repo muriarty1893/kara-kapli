@@ -16,6 +16,7 @@ export const ENTRY_META: Record<
   devir: { label: 'Kasa devri', verb: 'Kasa devri', hint: 'Deftere başlarken kasada ve bankada olan para', needsParty: false, touchesKasa: true, categoryKind: null },
   acilisAlacak: { label: 'Eski alacak', verb: 'Açılış bakiyesi (alacak)', hint: 'Deftere başlamadan önceki borcu', needsParty: true, touchesKasa: false, categoryKind: null },
   acilisBorc: { label: 'Eski borç', verb: 'Açılış bakiyesi (borç)', hint: 'Deftere başlamadan önce ona olan borcunuz', needsParty: true, touchesKasa: false, categoryKind: null },
+  iade: { label: 'İade aldım', verb: 'İade', hint: 'Müşteri malı geri getirdi; borcundan düşer', needsParty: true, touchesKasa: false, categoryKind: 'gelir' },
 };
 
 export const isActive = <T extends { deletedAt: number | null }>(r: T) => r.deletedAt === null;
@@ -45,6 +46,7 @@ export function partyEffect(e: Entry): Kurus {
     case 'acilisAlacak':
       return e.amount;
     case 'tahsilat':
+    case 'iade':
       return -e.amount;
     case 'alis':
     case 'acilisBorc':
@@ -58,6 +60,8 @@ export function partyEffect(e: Entry): Kurus {
 
 /** Sales and other income, whether paid now or on credit. */
 export const isIncome = (e: Entry) => e.type === 'gelir' || e.type === 'veresiye';
+/** How an entry counts toward sales: +1 for a sale, −1 for goods brought back (iade), 0 otherwise. */
+export const saleSign = (e: Pick<Entry, 'type'>): 1 | -1 | 0 => (e.type === 'gelir' || e.type === 'veresiye' ? 1 : e.type === 'iade' ? -1 : 0);
 /** Expenses and purchases, whether paid now or on credit. */
 export const isExpense = (e: Entry) => e.type === 'gider' || e.type === 'alis';
 
@@ -162,7 +166,7 @@ export function periodTotals(entries: Entry[], from: ISODate, to: ISODate): Peri
   for (const e of entries) {
     if (!isActive(e) || e.date < from || e.date > to) continue;
     t.count++;
-    if (isIncome(e)) t.income += e.amount;
+    t.income += saleSign(e) * e.amount;
     if (isExpense(e)) t.expense += e.amount;
     const k = kasaEffect(e);
     if (k > 0) t.kasaIn += k;
@@ -189,8 +193,8 @@ export function byCategory(
   const sums = new Map<string | null, Kurus>();
   for (const e of entries) {
     if (!isActive(e) || e.date < from || e.date > to) continue;
-    if (kind === 'gelir' ? !isIncome(e) : !isExpense(e)) continue;
-    sums.set(e.categoryId, (sums.get(e.categoryId) ?? 0) + e.amount);
+    if (kind === 'gelir' ? saleSign(e) === 0 : !isExpense(e)) continue;
+    sums.set(e.categoryId, (sums.get(e.categoryId) ?? 0) + (kind === 'gelir' ? saleSign(e) : 1) * e.amount);
   }
   return [...sums.entries()]
     .map(([categoryId, total]) => ({
@@ -213,7 +217,7 @@ export function yearSeries(entries: Entry[], year: number): MonthPoint[] {
   for (const e of entries) {
     if (!isActive(e) || e.date.slice(0, 4) !== y) continue;
     const m = Number(e.date.slice(5, 7)) - 1;
-    if (isIncome(e)) pts[m].income += e.amount;
+    pts[m].income += saleSign(e) * e.amount;
     if (isExpense(e)) pts[m].expense += e.amount;
   }
   return pts;
@@ -337,7 +341,8 @@ export function salesBreakdown(entries: Entry[], from: ISODate, to: ISODate): Sa
     } else if (e.type === 'veresiye') {
       out.credit += e.amount;
       out.saleCount++;
-    } else if (e.type === 'tahsilat') out.collected += e.amount;
+    } else if (e.type === 'iade') out.credit -= e.amount;
+    else if (e.type === 'tahsilat') out.collected += e.amount;
     else if (e.type === 'odeme') out.paidOut += e.amount;
   }
   return out;
@@ -374,17 +379,18 @@ export interface GrossProfit {
 export function grossProfit(entries: Entry[], from: ISODate, to: ISODate): GrossProfit {
   const out: GrossProfit = { revenue: 0, cost: 0, profit: 0, unknown: 0 };
   for (const e of entries) {
-    if (!isActive(e) || e.date < from || e.date > to || !isIncome(e)) continue;
+    const s = saleSign(e);
+    if (!isActive(e) || e.date < from || e.date > to || s === 0) continue;
     if (!e.items?.length) {
-      out.unknown += e.amount;
+      out.unknown += s * e.amount;
       continue;
     }
     for (const i of e.items) {
       const cost = lineCost(i);
-      if (cost === null) out.unknown += lineTotal(i);
+      if (cost === null) out.unknown += s * lineTotal(i);
       else {
-        out.revenue += lineTotal(i);
-        out.cost += cost;
+        out.revenue += s * lineTotal(i);
+        out.cost += s * cost;
       }
     }
   }
@@ -396,14 +402,15 @@ export function grossProfit(entries: Entry[], from: ISODate, to: ISODate): Gross
 export function topProducts(entries: Entry[], from: ISODate, to: ISODate, limit = 10): ProductSales[] {
   const map = new Map<string, ProductSales>();
   for (const e of entries) {
-    if (!isActive(e) || e.date < from || e.date > to || !e.items || !isIncome(e)) continue;
+    const s = saleSign(e);
+    if (!isActive(e) || e.date < from || e.date > to || !e.items || s === 0) continue;
     for (const i of e.items) {
       const key = i.productId ?? `ad:${i.name.toLocaleLowerCase('tr-TR')}`;
       const cur = map.get(key) ?? { key, name: i.name, qty: 0, unit: i.unit, total: 0, profit: null };
-      cur.qty += i.qty;
-      cur.total += lineTotal(i);
+      cur.qty += s * i.qty;
+      cur.total += s * lineTotal(i);
       const cost = lineCost(i);
-      if (cost !== null) cur.profit = (cur.profit ?? 0) + lineTotal(i) - cost;
+      if (cost !== null) cur.profit = (cur.profit ?? 0) + s * (lineTotal(i) - cost);
       map.set(key, cur);
     }
   }
@@ -428,14 +435,15 @@ export interface ProfitRow {
 export function profitBy(entries: Entry[], from: ISODate, to: ISODate, by: 'product' | 'group', groupOf: (productId: string | null) => string): ProfitRow[] {
   const map = new Map<string, ProfitRow>();
   for (const e of entries) {
-    if (!isActive(e) || e.date < from || e.date > to || !e.items || !isIncome(e)) continue;
+    const s = saleSign(e);
+    if (!isActive(e) || e.date < from || e.date > to || !e.items || s === 0) continue;
     for (const i of e.items) {
       const cost = lineCost(i);
       if (cost === null) continue;
       const key = by === 'group' ? groupOf(i.productId).trim() : (i.productId ?? `ad:${i.name.toLocaleLowerCase('tr-TR')}`);
       const row = map.get(key) ?? { key, name: by === 'group' ? key : i.name, revenue: 0, profit: 0, pct: 0 };
-      row.revenue += lineTotal(i);
-      row.profit += lineTotal(i) - cost;
+      row.revenue += s * lineTotal(i);
+      row.profit += s * (lineTotal(i) - cost);
       map.set(key, row);
     }
   }

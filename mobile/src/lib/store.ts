@@ -317,9 +317,13 @@ export async function setStockCountDeleted(id: string, deleted: boolean) {
 
 /* ── Handwritten receipts ───────────────────────────────── */
 
-/** Files a handwritten receipt as sent (or updates it, sent again after more writing). */
+/**
+ * Files a handwritten receipt as sent (or updates it, sent again after more writing). What an
+ * earlier reading put in the ledger stays linked, so reading it again replaces rather than adds.
+ */
 export async function saveHandwritten(r: Omit<HandwrittenReceipt, 'createdAt' | 'updatedAt' | 'deletedAt'> & { createdAt?: number }): Promise<HandwrittenReceipt> {
-  const h = stamp({ ...r, deletedAt: null }) as HandwrittenReceipt;
+  const prev = r.id ? state.handwritten.find((x) => x.id === r.id) : undefined;
+  const h = stamp({ ...prev, ...r, deletedAt: null }) as HandwrittenReceipt;
   set({ handwritten: upsert(state.handwritten, h) });
   await db.putRecord('handwritten', h);
   return h;
@@ -331,6 +335,52 @@ export async function setHandwrittenDeleted(id: string, deleted: boolean) {
   if (!h) return;
   const next = { ...h, deletedAt: deleted ? Date.now() : null, updatedAt: Date.now() };
   set({ handwritten: upsert(state.handwritten, next) });
+  await db.putRecord('handwritten', next);
+}
+
+/**
+ * Puts what was read from a handwritten receipt into the ledger, without asking. A record from an
+ * earlier reading of the same receipt is updated in place; one the new reading no longer has is
+ * cancelled (İPTAL), so the change stays visible. `inkRead` is the ink the reading was made from.
+ */
+export async function bookHandwritten(id: string, inkRead: string, plan: { role: string; entry: Omit<Entry, 'id' | 'createdAt' | 'updatedAt' | 'deletedAt'> }[], marks: string[]): Promise<Entry[]> {
+  const h = state.handwritten.find((x) => x.id === id);
+  if (!h) return [];
+  const before = h.booked ?? {};
+  const booked: Record<string, string> = {};
+  const saved: Entry[] = [];
+  let entries = state.entries;
+  for (const p of plan) {
+    const prev = before[p.role] ? entries.find((e) => e.id === before[p.role]) : undefined;
+    const e = stamp({ ...p.entry, deletedAt: null, id: prev?.id, createdAt: prev?.createdAt }) as Entry;
+    entries = upsert(entries, e);
+    saved.push(e);
+    booked[p.role] = e.id;
+  }
+  const now = Date.now();
+  const gone: Entry[] = [];
+  for (const [role, eid] of Object.entries(before)) {
+    const e = booked[role] ? undefined : entries.find((x) => x.id === eid && x.deletedAt === null);
+    if (e) gone.push({ ...e, deletedAt: now, updatedAt: now });
+  }
+  for (const g of gone) entries = upsert(entries, g);
+  const next: HandwrittenReceipt = { ...h, readInk: inkRead, booked, marks, checked: marks.length === 0, updatedAt: now };
+  set({ entries, handwritten: upsert(state.handwritten, next) });
+  if (saved.length || gone.length) await db.putMany('entries', [...saved, ...gone]);
+  await db.putRecord('handwritten', next);
+  return saved;
+}
+
+/** He looked at a marked receipt ("kontrol edilecek") and it is fine: the marks are done with. */
+export async function markHandwrittenChecked(id: string) {
+  const h = state.handwritten.find((x) => x.id === id);
+  if (!h) return;
+  const now = Date.now();
+  const ids = new Set(Object.values(h.booked ?? {}));
+  const changed = state.entries.filter((e) => ids.has(e.id) && e.check).map((e) => ({ ...e, check: false, updatedAt: now }));
+  const next = { ...h, checked: true, updatedAt: now };
+  set({ entries: changed.reduce(upsert, state.entries), handwritten: upsert(state.handwritten, next) });
+  if (changed.length) await db.putMany('entries', changed);
   await db.putRecord('handwritten', next);
 }
 

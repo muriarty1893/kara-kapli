@@ -322,6 +322,7 @@ const ICONS: Record<EntryType, IconName> = {
   devir: 'wallet-outline',
   acilisAlacak: 'book-arrow-right-outline',
   acilisBorc: 'book-arrow-left-outline',
+  iade: 'keyboard-return',
 };
 
 export function toneColors(c: Colors, tone: EntryTone | 'void' | 'cobalt') {
@@ -379,7 +380,7 @@ export function EntryAmount(props: { type: EntryType; amount: Kurus; void?: bool
         {formatTL(props.amount)}
       </Text>
       {tone === 'credit' && !props.void && (
-        <Text style={[type.tag, { color: c.mustardInk }]}>{props.type === 'veresiye' ? 'VERESİYE' : props.type === 'alis' ? 'VADELİ' : 'ESKİ HESAP'}</Text>
+        <Text style={[type.tag, { color: c.mustardInk }]}>{props.type === 'veresiye' ? 'VERESİYE' : props.type === 'alis' ? 'VADELİ' : props.type === 'iade' ? 'İADE' : 'ESKİ HESAP'}</Text>
       )}
     </View>
   );

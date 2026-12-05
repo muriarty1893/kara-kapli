@@ -43,7 +43,7 @@ export function History(props: { from: string; to: string; searching: boolean })
           shownKind === 'hepsi'
             ? true
             : shownKind === 'satis'
-              ? e.type === 'gelir' || e.type === 'veresiye'
+              ? e.type === 'gelir' || e.type === 'veresiye' || e.type === 'iade'
               : shownKind === 'tahsilat'
                 ? e.type === 'tahsilat'
                 : entryTone(e) === shownKind,

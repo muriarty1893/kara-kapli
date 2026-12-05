@@ -18,6 +18,8 @@ const DAY = 86_400_000;
 
 export default function Home() {
   const L = useLedger();
+  // Handwritten receipts read into the ledger whose sums or customer need a look.
+  const toCheck = useMemo(() => L.handwritten.filter((h) => h.deletedAt === null && (h.marks?.length ?? 0) > 0 && !h.checked), [L.handwritten]);
   const { c, type } = useTheme();
   const insets = useSafeAreaInsets();
   const strike = useRef(new Animated.Value(1)).current;
@@ -116,6 +118,13 @@ export default function Home() {
   return (
     <Screen header={header} nav="/" scrollHeader>
       <UpdateBanner />
+      {toCheck.length > 0 && (
+        <Banner
+          icon="alert-outline"
+          text={toCheck.length === 1 ? 'Bir elle fiş kontrol edilecek.' : `${toCheck.length} elle fiş kontrol edilecek.`}
+          action={<Btn label="Gör" variant="outline" compact onPress={() => router.push(toCheck.length === 1 ? `/fis/${toCheck[0].id}` : '/fisler')} />}
+        />
+      )}
       {L.hasDemo && (
         <Banner
           text="Örnek verilerle bakıyorsunuz. Kendi kayıtlarınıza başlamadan önce silin."

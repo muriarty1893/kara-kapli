@@ -8,6 +8,7 @@ import { Btn, Empty, IconBtn, TopBar } from '../../ui/components';
 import { goBack } from '../../ui/EntryForm';
 import { confirmDialog, toast } from '../../ui/feedback';
 import { handwrittenFileName, HandwrittenPaper, sendHandwritten, type PaperRef } from '../../ui/HandwrittenPaper';
+import { HandwrittenBooking } from '../../ui/HandwrittenBooking';
 import { Screen } from '../../ui/shell';
 import { space, useTheme } from '../../ui/theme';
 
@@ -65,6 +66,7 @@ export default function HandwrittenReceiptView() {
         {formatDayHeading(r.date, L.today)} · {formatClock(r.sentAt)} gönderildi
       </Text>
       <HandwrittenPaper ref={paper} shop={r.shop} date={r.date} strokes={strokes} rows={r.rows} width={width - 2 * space.s4} shadow={c.shadow} />
+      <HandwrittenBooking receipt={r} />
     </Screen>
   );
 }

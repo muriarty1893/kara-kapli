@@ -23,6 +23,7 @@ import {
   type PenWidth,
   type Stroke,
 } from '../lib/handwritten';
+import { readAndBook } from '../lib/handwrittenReader';
 import { saveHandwritten, useLedger } from '../lib/store';
 import { Btn, Icon, IconBtn, TopBar } from '../ui/components';
 import { confirmDialog, toast } from '../ui/feedback';
@@ -357,9 +358,15 @@ export default function HandwrittenReceipt() {
   const archive = async () => {
     const encoded = encodeInk(strokes);
     const prev = sent ? L.handwritten.find((h) => h.id === sent!.id) : undefined;
-    const saved = await saveHandwritten({ id: prev?.id ?? '', createdAt: prev?.createdAt, date: L.today, shop, ink: encoded, rows, sentAt: Date.now() });
+    const saved = await saveHandwritten({ id: prev?.id ?? '', createdAt: prev?.createdAt, date: L.today, shop, ink: encoded, rows, sentAt: Date.now(), autoBook: true });
     if (!sent) toast('Fiş, gönderilen fişlere kaydedildi.', { label: 'Gör', run: () => router.push('/fisler') });
     keepSent({ id: saved.id, ink: encoded });
+    // Read into the ledger in the background, without asking; he hears how it went.
+    void readAndBook(saved.id).then((r) => {
+      if (r.status !== 'booked') return;
+      const open = { label: 'Gör', run: () => router.push(`/fis/${saved.id}`) };
+      toast(r.meaning.marks.length ? 'Fiş deftere işlendi. Kontrol edilecek.' : 'Fiş deftere işlendi.', open);
+    });
   };
 
   const send = async (how: 'pdf' | 'resim') => {

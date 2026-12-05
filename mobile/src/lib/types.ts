@@ -28,8 +28,9 @@ export interface BaseRecord {
  * devir    açılış / kasa devri        kasa +     (gelir sayılmaz)
  * acilisAlacak  kişinin eski borcu (deftere başlamadan önce)   alacak +   (satış sayılmaz)
  * acilisBorc    kişiye eski borcumuz                           borç +     (gider sayılmaz)
+ * iade     müşteri malı geri getirdi  alacak −   (satıştan düşer, mal stoğa döner)
  */
-export type EntryType = 'gelir' | 'gider' | 'veresiye' | 'tahsilat' | 'alis' | 'odeme' | 'devir' | 'acilisAlacak' | 'acilisBorc';
+export type EntryType = 'gelir' | 'gider' | 'veresiye' | 'tahsilat' | 'alis' | 'odeme' | 'devir' | 'acilisAlacak' | 'acilisBorc' | 'iade';
 
 export type PayMethod = 'nakit' | 'kart' | 'havale';
 
@@ -54,6 +55,13 @@ export interface Entry extends BaseRecord {
    * relative's account). Null or absent means his own main account.
    */
   accountId?: string | null;
+  /** The handwritten receipt (elle fiş) this was read from, when it was. */
+  handwrittenId?: string | null;
+  /**
+   * "Kontrol edilecek": read from a handwritten receipt whose sums did not add up, or whose
+   * customer could not be told for sure. Cleared when he checks it or edits the record.
+   */
+  check?: boolean | null;
 }
 
 /** An extra bank account money can be sent to, besides his own main account. */
@@ -125,6 +133,19 @@ export interface HandwrittenReceipt extends BaseRecord {
   rows?: number;
   /** Last time it went out (PDF or picture). */
   sentAt: number;
+  /**
+   * Sent from a version that reads receipts into the ledger. Receipts from before that are never
+   * read on their own (he may have entered those sales by hand); he can still ask for one.
+   */
+  autoBook?: boolean;
+  /** The ink that was last read into the ledger; differs from `ink` until the latest writing is read. */
+  readInk?: string;
+  /** Ledger records made from it, by role: 'satis', 'iade', 'tahsilat:nakit', 'tahsilat:kart', 'tahsilat:havale'. */
+  booked?: Record<string, string>;
+  /** Why it needs a look ("kontrol edilecek"), in Turkish; empty when everything fit. */
+  marks?: string[];
+  /** He looked at the marks and said it is fine. */
+  checked?: boolean;
 }
 
 export type PartyKind = 'musteri' | 'tedarikci';

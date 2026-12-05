@@ -220,3 +220,23 @@ describe('profit by product and group', () => {
     expect(profitBy(es, '2026-12-01', '2026-12-01', 'product', groupOf).map((r) => r.key)).toEqual(['boya', 'vida', 'dubel']);
   });
 });
+
+describe('returns (iade)', () => {
+  const item = (name: string, qty: number, unitPrice: number, unitCost?: number | null) => ({ productId: name, name, qty, unit: 'adet' as const, unitPrice, unitCost });
+  const es = [
+    entry('veresiye', 3000, { partyId: 'p1', items: [item('Vida', 3, 1000, 600)] }),
+    entry('iade', 1000, { partyId: 'p1', items: [item('Vida', 1, 1000, 600)] }),
+  ];
+
+  it('takes the goods off the customer’s debt and leaves the till alone', () => {
+    expect(partyBalances(es).get('p1')).toBe(2000);
+    expect(kasaBalance(es).total).toBe(0);
+  });
+
+  it('comes off sales, profit and best sellers', () => {
+    expect(periodTotals(es, '2026-12-01', '2026-12-01').income).toBe(2000);
+    expect(grossProfit(es, '2026-12-01', '2026-12-01')).toEqual({ revenue: 2000, cost: 1200, profit: 800, unknown: 0 });
+    expect(topProducts(es, '2026-12-01', '2026-12-01').map((b) => [b.name, b.qty, b.total, b.profit])).toEqual([['Vida', 2, 2000, 800]]);
+    expect(yearSeries(es, 2026)[11].income).toBe(2000);
+  });
+});

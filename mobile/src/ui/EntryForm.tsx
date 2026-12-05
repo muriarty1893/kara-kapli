@@ -196,7 +196,7 @@ export function EntryForm(props: { type?: string; id?: string; partyId?: string 
   const amountError = !tried ? null : useLines ? linesError : finalAmount === null || finalAmount <= 0 ? 'Tutarı yazın.' : null;
   const partyError = tried && meta.needsParty && !partyId ? 'Kişiyi seçin ya da ekleyin.' : null;
   const kdvRate = Number(kdv) as KdvRate;
-  const partyKind: PartyKind = type === 'veresiye' || type === 'tahsilat' || type === 'acilisAlacak' ? 'musteri' : 'tedarikci';
+  const partyKind: PartyKind = type === 'veresiye' || type === 'tahsilat' || type === 'acilisAlacak' || type === 'iade' ? 'musteri' : 'tedarikci';
   // On a collection or payment, offer the person's whole open balance as the amount.
   const open = partyId ? L.balances.get(partyId) ?? 0 : 0;
   const settleAll = (type === 'tahsilat' && open > 0) || (type === 'odeme' && open < 0) ? Math.abs(open) : 0;
@@ -222,6 +222,8 @@ export function EntryForm(props: { type?: string; id?: string; partyId?: string 
       kdvRate: meta.categoryKind && kdvRate > 0 ? kdvRate : null,
       note: note.trim(),
       chequeId: existing?.chequeId ?? null,
+      // He has looked at it and saved it: a "kontrol edilecek" mark is done with.
+      check: null,
     });
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     const tone = entryTone(saved);

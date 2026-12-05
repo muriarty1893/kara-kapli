@@ -57,7 +57,7 @@ export function readBackup(raw: unknown): BackupFile {
   const d = raw.data;
   if (!isObj(d)) throw new BackupError('Yedek dosyası bozuk: veri bölümü yok.');
   const data: LedgerData = {
-    entries: check<Entry>(d.entries, 'hareketler', (r) => isStr(r.type) && r.type as string in ENTRY_META && isKurus(r.amount) && isDate(r.date)),
+    entries: check<Entry>(d.entries, 'hareketler', (r) => isStr(r.type) && r.type as string in ENTRY_META && isKurus(r.amount) && isDate(r.date) && (r.handwrittenId == null || isStr(r.handwrittenId))),
     parties: check<Party>(d.parties, 'kişiler', (r) => isStr(r.name) && (r.kind === 'musteri' || r.kind === 'tedarikci')),
     cheques: check<Cheque>(d.cheques, 'çek ve senetler', (r) => isKurus(r.amount) && isDate(r.dueDate)),
     categories: check<Category>(d.categories, 'kategoriler', (r) => isStr(r.name) && (r.kind === 'gelir' || r.kind === 'gider')),
@@ -73,7 +73,7 @@ export function readBackup(raw: unknown): BackupFile {
         : check<HandwrittenReceipt>(
             d.handwritten,
             'elle yazılan fişler',
-            (r) => isStr(r.ink) && isDate(r.date) && Array.isArray(r.shop) && r.shop.every(isStr) && Number.isFinite(r.sentAt) && (r.rows === undefined || (Number.isInteger(r.rows) && (r.rows as number) >= 1 && (r.rows as number) <= 64)),
+            (r) => isStr(r.ink) && isDate(r.date) && Array.isArray(r.shop) && r.shop.every(isStr) && Number.isFinite(r.sentAt) && (r.marks === undefined || (Array.isArray(r.marks) && r.marks.every(isStr))) && (r.rows === undefined || (Number.isInteger(r.rows) && (r.rows as number) >= 1 && (r.rows as number) <= 64)),
           ),
   };
   return {
