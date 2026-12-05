@@ -38,5 +38,8 @@ APK=android/app/build/outputs/apk/release/app-release.apk
 OUT="../KaraKapli-$VERSION-$CODE.apk"
 cp "$APK" "$OUT"
 cp "$APK" ../KaraKapli.apk
-gh release create "build-$CODE" "$OUT" -R "$REPO" --title "Sürüm $VERSION" --notes "$NOTES"
+# A copy under a name that never changes, so the download site can link to
+# releases/latest/download/HesapDefteri.apk. The in-app updater takes the first .apk.
+cp "$APK" ../HesapDefteri.apk
+gh release create "build-$CODE" "$OUT" ../HesapDefteri.apk -R "$REPO" --title "Sürüm $VERSION" --notes "$NOTES"
 echo "== Yayınlandı: build-$CODE. Telefonlar uygulamayı açınca güncellemeyi görecek."
