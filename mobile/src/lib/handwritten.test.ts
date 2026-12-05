@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addPoint, decodeInk, encodeInk, formSvg, handwrittenHtml, INKS, inkSvg, PDF_FONTS, PEN_WIDTHS, pushInk, redoInk, startHistory, strokePath, strokesTouched, undoInk } from './handwritten';
+import { addPoint, addStroke, decodeInk, encodeInk, formLayout, formSvg, handwrittenHtml, INKS, inkSvg, MAX_ROWS, PAPER, paperHeight, pdfPage, PDF_FONTS, PEN_WIDTHS, pushInk, redoInk, ROWS, startHistory, strokePath, strokesTouched, undoInk } from './handwritten';
 
 describe('strokePath', () => {
   it('draws a dot for a tap and a line for two points', () => {
@@ -98,20 +98,56 @@ describe('ink history', () => {
   const a = { color: INKS.mavi, width: 2.2, points: [1, 1] };
   const b = { color: INKS.mavi, width: 2.2, points: [2, 2] };
 
+  const pg = (...strokes: (typeof a)[]) => ({ strokes, rows: ROWS });
+
   it('undoes and redoes, and a new action drops the redo trail', () => {
-    let h = startHistory([]);
-    h = pushInk(h, [a]);
-    h = pushInk(h, [a, b]);
+    let h = startHistory();
+    h = pushInk(h, pg(a));
+    h = pushInk(h, pg(a, b));
     h = undoInk(h);
-    expect(h.now).toEqual([a]);
+    expect(h.now).toEqual(pg(a));
     h = redoInk(h);
-    expect(h.now).toEqual([a, b]);
+    expect(h.now).toEqual(pg(a, b));
     h = undoInk(undoInk(h));
-    expect(h.now).toEqual([]);
+    expect(h.now).toEqual(pg());
     expect(undoInk(h)).toBe(h); // nothing left to undo
-    h = pushInk(h, [b]);
+    h = pushInk(h, pg(b));
     expect(h.future).toEqual([]);
     expect(redoInk(h)).toBe(h);
+  });
+});
+
+describe('long receipts', () => {
+  const L8 = formLayout(ROWS);
+  const at = (y: number) => ({ color: INKS.mavi, width: 2.2, points: [100, y - 4, 110, y + 4] });
+
+  it('adds 8 rows when the last row is written in, and moves TOPLAM and the signature down with the box', () => {
+    const total = at(L8.totalTop + 20);
+    const row1 = at(L8.bodyTop + 10);
+    const last = at(L8.totalTop - 10);
+    const p = addStroke({ strokes: [row1, total], rows: ROWS }, last);
+    expect(p.rows).toBe(16);
+    expect(p.strokes[0]).toBe(row1);
+    expect(p.strokes[1].points[1]).toBe(total.points[1] + 8 * L8.rowH);
+    expect(p.strokes[2]).toBe(last);
+    expect(paperHeight(16)).toBe(PAPER.h + 8 * L8.rowH);
+    expect(formLayout(16).totalTop).toBe(L8.totalTop + 8 * L8.rowH);
+  });
+
+  it('does not grow for other rows, and stops at the most rows', () => {
+    expect(addStroke({ strokes: [], rows: ROWS }, at(L8.bodyTop + 10)).rows).toBe(ROWS);
+    expect(addStroke({ strokes: [], rows: ROWS }, at(L8.totalTop + 20)).rows).toBe(ROWS);
+    expect(addStroke({ strokes: [], rows: MAX_ROWS }, at(formLayout(MAX_ROWS).totalTop - 10)).rows).toBe(MAX_ROWS);
+  });
+
+  it('draws the longer form and a PDF page as long as it', () => {
+    const svg = formSvg({ shop: ['X'], date: '05.12.2026', fonts: PDF_FONTS, rows: 16 });
+    expect(svg).toContain(`height="${paperHeight(16)}"`);
+    expect(svg).toContain('>9</text>');
+    expect(pdfPage(16)).toEqual({ width: PAPER.w, height: Math.round(paperHeight(16)) });
+    const html = handwrittenHtml(svg, [], 16);
+    expect(html).toContain('@page{size:148mm 315.8mm;margin:0}');
+    expect(handwrittenHtml(formSvg({ shop: ['X'], date: '05.12.2026', fonts: PDF_FONTS }), [])).toContain('@page{size:148mm 209mm;margin:0}');
   });
 });
 

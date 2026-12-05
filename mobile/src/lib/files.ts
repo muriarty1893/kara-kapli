@@ -53,9 +53,9 @@ async function rename(from: string, name: string): Promise<string> {
 export const PAGE = { a4: { width: 595, height: 842 }, a5: { width: 420, height: 595 } } as const;
 
 /** Renders HTML to a PDF and opens the share sheet. `name` has no extension. */
-export async function sharePdf(html: string, name: string, size: keyof typeof PAGE, dialogTitle: string): Promise<boolean> {
+export async function sharePdf(html: string, name: string, size: keyof typeof PAGE | { width: number; height: number }, dialogTitle: string): Promise<boolean> {
   if (!(await Sharing.isAvailableAsync())) return false;
-  const { uri } = await Print.printToFileAsync({ html, ...PAGE[size] });
+  const { uri } = await Print.printToFileAsync({ html, ...(typeof size === 'string' ? PAGE[size] : size) });
   const file = await rename(uri, `${name}.pdf`);
   await Sharing.shareAsync(file, { mimeType: 'application/pdf', dialogTitle, UTI: 'com.adobe.pdf' });
   return true;

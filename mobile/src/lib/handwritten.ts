@@ -29,8 +29,34 @@ const COLS = [M, M + 58, RIGHT - 150, RIGHT - 78, RIGHT];
 const TABLE_TOP = 168;
 const HEAD_H = 22;
 const ROW_H = 38;
+/** Rows on a fresh form, and how many more appear each time the last one is written in. */
 export const ROWS = 8;
-const TABLE_BOTTOM = TABLE_TOP + HEAD_H + ROWS * ROW_H;
+/** Enough for any shop's longest receipt; the page stops growing here. */
+export const MAX_ROWS = 64;
+const tableBottom = (rows: number) => TABLE_TOP + HEAD_H + rows * ROW_H;
+
+/** The page height for a form with `rows` rows: A5 for the usual 8, longer for long receipts. */
+export const paperHeight = (rows = ROWS) => PAPER.h + (rows - ROWS) * ROW_H;
+
+/** Where each field of the form is, for reading the handwriting back (see inkRead.ts). */
+export function formLayout(rows = ROWS) {
+  return {
+    margin: M,
+    right: RIGHT,
+    /** The "Sayın ……" line: its writing band. */
+    nameTop: 104,
+    nameLeft: M + 30,
+    cols: COLS,
+    /** First body row starts here; each row is rowH tall. */
+    bodyTop: TABLE_TOP + HEAD_H,
+    rowH: ROW_H,
+    rows,
+    /** The TOPLAM box sits under the last two columns; the amount goes in its right half. */
+    totalTop: tableBottom(rows),
+    totalH: 40,
+  };
+}
+export type FormLayout = ReturnType<typeof formLayout>;
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const n = (v: number) => Math.round(v * 10) / 10;
@@ -48,14 +74,17 @@ export const PDF_FONTS: FormFonts = { regular: 'Roboto, Arial, sans-serif', bold
  * The printed form, without ink, as SVG elements (no <svg> wrapper).
  * `shop`: header lines, the first being the shop's name. `date`: already formatted ("05.12.2026").
  */
-export function formSvg(opts: { shop: string[]; date: string; fonts: FormFonts }): string {
+export function formSvg(opts: { shop: string[]; date: string; fonts: FormFonts; rows?: number }): string {
   const { regular, bold, boldWeight } = opts.fonts;
+  const rows = opts.rows ?? ROWS;
+  const H = paperHeight(rows);
+  const TABLE_BOTTOM = tableBottom(rows);
   const text = (x: number, y: number, s: string, size: number, o: { bold?: boolean; anchor?: 'start' | 'middle' | 'end'; fill?: string } = {}) =>
     `<text x="${n(x)}" y="${n(y)}" font-family="${esc(o.bold ? bold : regular)}"${o.bold && boldWeight ? ' font-weight="bold"' : ''} font-size="${size}" fill="${o.fill ?? '#15171c'}" text-anchor="${o.anchor ?? 'start'}">${esc(s)}</text>`;
   const line = (x1: number, y1: number, x2: number, y2: number, o: { w?: number; c?: string } = {}) =>
     `<line x1="${n(x1)}" y1="${n(y1)}" x2="${n(x2)}" y2="${n(y2)}" stroke="${o.c ?? '#15171c'}" stroke-width="${o.w ?? 0.8}"/>`;
   const guide = '#b9c0cc';
-  const out: string[] = [`<rect x="0" y="0" width="${PAPER.w}" height="${PAPER.h}" fill="#ffffff"/>`];
+  const out: string[] = [`<rect x="0" y="0" width="${PAPER.w}" height="${H}" fill="#ffffff"/>`];
 
   // Shop block, top left; the title, number and date top right.
   const [name, ...rest] = opts.shop;
@@ -73,9 +102,11 @@ export function formSvg(opts: { shop: string[]; date: string; fonts: FormFonts }
   out.push(`<rect x="${M}" y="${TABLE_TOP}" width="${RIGHT - M}" height="${HEAD_H}" fill="#eef0f4"/>`);
   const heads = ['Miktar', 'Malın cinsi', 'Birim fiyatı', 'Tutarı'];
   heads.forEach((h, i) => out.push(text((COLS[i] + COLS[i + 1]) / 2, TABLE_TOP + 15, h, 9, { bold: true, anchor: 'middle' })));
-  for (let r = 1; r < ROWS; r++) {
+  for (let r = 1; r < rows; r++) {
     const y = TABLE_TOP + HEAD_H + r * ROW_H;
     out.push(line(M, y, RIGHT, y, { c: guide, w: 0.7 }));
+    // Row numbers in the margin of long receipts, so "the 17th line" can be found.
+    if (rows > ROWS && r % ROWS === 0) out.push(text(M - 3, y + 13, String(r + 1), 6.5, { anchor: 'end', fill: '#9aa1ad' }));
   }
   out.push(`<rect x="${M}" y="${TABLE_TOP}" width="${RIGHT - M}" height="${TABLE_BOTTOM - TABLE_TOP}" fill="none" stroke="#15171c" stroke-width="1"/>`);
   out.push(line(M, TABLE_TOP + HEAD_H, RIGHT, TABLE_TOP + HEAD_H, { w: 1 }));
@@ -88,7 +119,7 @@ export function formSvg(opts: { shop: string[]; date: string; fonts: FormFonts }
   out.push(text((COLS[2] + COLS[3]) / 2, totY + 25, 'TOPLAM', 11, { bold: true, anchor: 'middle' }));
   out.push(text(M, totY + 30, 'İmza', 9, { fill: '#4a505c' }), line(M + 30, totY + 32, COLS[2] - 24, totY + 32, { c: guide }));
 
-  out.push(text(PAPER.w / 2, PAPER.h - 14, NOT_A_TAX_DOCUMENT, 7.5, { anchor: 'middle', fill: '#6b7280' }));
+  out.push(text(PAPER.w / 2, H - 14, NOT_A_TAX_DOCUMENT, 7.5, { anchor: 'middle', fill: '#6b7280' }));
   return out.join('');
 }
 
@@ -116,14 +147,20 @@ export function inkSvg(strokes: Stroke[]): string {
     .join('');
 }
 
-export function svgDocument(inner: string): string {
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${PAPER.w} ${PAPER.h}" width="${PAPER.w}" height="${PAPER.h}">${inner}</svg>`;
+export function svgDocument(inner: string, rows = ROWS): string {
+  const h = paperHeight(rows);
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${PAPER.w} ${h}" width="${PAPER.w}" height="${h}">${inner}</svg>`;
 }
 
-/** The filled form as a one-page A5 PDF document. */
-export function handwrittenHtml(form: string, strokes: Stroke[]): string {
-  const svg = svgDocument(form + inkSvg(strokes)).replace(`width="${PAPER.w}" height="${PAPER.h}"`, 'width="148mm" height="209mm"');
-  return `<!DOCTYPE html><html lang="tr"><head><meta charset="utf-8"><style>@page{size:A5;margin:0}html,body{margin:0;padding:0}svg{display:block}</style></head><body>${svg}</body></html>`;
+/** The PDF page in points: A5, or A5's width and as long as the form for a long receipt. */
+export const pdfPage = (rows = ROWS) => ({ width: PAPER.w, height: Math.round(paperHeight(rows)) });
+
+/** The filled form as a one-page PDF document: A5, longer for a long receipt. */
+export function handwrittenHtml(form: string, strokes: Stroke[], rows = ROWS): string {
+  const h = paperHeight(rows);
+  const mm = Math.round(((209 * h) / PAPER.h) * 10) / 10;
+  const svg = svgDocument(form + inkSvg(strokes), rows).replace(`width="${PAPER.w}" height="${h}"`, `width="148mm" height="${mm}mm"`);
+  return `<!DOCTYPE html><html lang="tr"><head><meta charset="utf-8"><style>@page{size:148mm ${mm}mm;margin:0}html,body{margin:0;padding:0}svg{display:block}</style></head><body>${svg}</body></html>`;
 }
 
 /** Skips points closer than `min` to the last one kept, so a slow finger does not pile up thousands. */
@@ -199,17 +236,51 @@ export function decodeInk(text: string): Stroke[] {
 /* ── Undo and redo ─────────────────────────────────────────
  * Each step is a whole page of strokes. Pages share their stroke objects, so a step costs one array.
  */
+/** A page being written: its ink and how many rows its table has by now. */
+export interface Page {
+  strokes: Stroke[];
+  rows: number;
+}
+
 export interface InkHistory {
-  past: Stroke[][];
-  now: Stroke[];
-  future: Stroke[][];
+  past: Page[];
+  now: Page;
+  future: Page[];
 }
 const HISTORY_MAX = 300;
 
-export const startHistory = (now: Stroke[]): InkHistory => ({ past: [], now, future: [] });
+export const startHistory = (now: Page = { strokes: [], rows: ROWS }): InkHistory => ({ past: [], now, future: [] });
 
 /** A new action (a stroke, an eraser sweep): it can be undone, and the redo trail is gone. */
-export const pushInk = (h: InkHistory, next: Stroke[]): InkHistory => ({ past: [...h.past, h.now].slice(-HISTORY_MAX), now: next, future: [] });
+export const pushInk = (h: InkHistory, next: Page): InkHistory => ({ past: [...h.past, h.now].slice(-HISTORY_MAX), now: next, future: [] });
+
+function middleY(points: number[]): number {
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (let i = 1; i < points.length; i += 2) {
+    lo = Math.min(lo, points[i]);
+    hi = Math.max(hi, points[i]);
+  }
+  return (lo + hi) / 2;
+}
+
+/**
+ * Adds a stroke. Writing in the last row of the table makes room: ROWS more empty rows appear
+ * under it, and whatever was already written below the table (TOPLAM, the signature) moves down
+ * with the total box, so it stays where it was written.
+ */
+export function addStroke(page: Page, stroke: Stroke): Page {
+  const strokes = [...page.strokes, stroke];
+  const bottom = tableBottom(page.rows);
+  const y = middleY(stroke.points);
+  if (page.rows >= MAX_ROWS || y < bottom - ROW_H || y >= bottom) return { strokes, rows: page.rows };
+  const more = Math.min(ROWS, MAX_ROWS - page.rows);
+  const down = more * ROW_H;
+  const moved = page.strokes.map((s) =>
+    middleY(s.points) >= bottom ? { ...s, points: s.points.map((v, i) => (i % 2 === 1 ? v + down : v)) } : s,
+  );
+  return { strokes: [...moved, stroke], rows: page.rows + more };
+}
 
 export const undoInk = (h: InkHistory): InkHistory =>
   h.past.length === 0 ? h : { past: h.past.slice(0, -1), now: h.past[h.past.length - 1], future: [h.now, ...h.future] };

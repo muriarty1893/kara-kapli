@@ -121,6 +121,8 @@ export interface HandwrittenReceipt extends BaseRecord {
   date: ISODate;
   shop: string[];
   ink: string;
+  /** Rows in its table: 8 on a usual receipt, more on a long one. Missing on receipts from before 1.7. */
+  rows?: number;
   /** Last time it went out (PDF or picture). */
   sentAt: number;
 }

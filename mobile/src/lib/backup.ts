@@ -73,7 +73,7 @@ export function readBackup(raw: unknown): BackupFile {
         : check<HandwrittenReceipt>(
             d.handwritten,
             'elle yazılan fişler',
-            (r) => isStr(r.ink) && isDate(r.date) && Array.isArray(r.shop) && r.shop.every(isStr) && Number.isFinite(r.sentAt),
+            (r) => isStr(r.ink) && isDate(r.date) && Array.isArray(r.shop) && r.shop.every(isStr) && Number.isFinite(r.sentAt) && (r.rows === undefined || (Number.isInteger(r.rows) && (r.rows as number) >= 1 && (r.rows as number) <= 64)),
           ),
   };
   return {

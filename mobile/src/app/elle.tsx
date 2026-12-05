@@ -1,14 +1,17 @@
 import { router } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Animated, Pressable, StyleSheet, Text, View, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { shopLines } from '../lib/documents';
 import {
   addPoint,
+  addStroke,
   encodeInk,
   INKS,
   PAPER,
+  paperHeight,
   PEN_WIDTHS,
+  ROWS,
   pushInk,
   redoInk,
   startHistory,
@@ -32,17 +35,19 @@ const ERASER_R = 8;
 
 // The page in progress, its undo steps and the pen outlive the screen, so stepping out to answer
 // the phone loses nothing. The eraser is not kept: back on the page, the finger writes again.
-let draft: InkHistory = startHistory([]);
+let draft: InkHistory = startHistory();
 let draftInk: Ink = 'mavi';
 let draftWidth: PenWidth = 'ince';
 /** Once sent, the page is in the archive under this id; sending again after more writing updates it. */
 let sent: { id: string; ink: string } | null = null;
 let hintShown = false;
+let growHintShown = false;
 const keepDraft = (h: InkHistory) => (draft = h);
 const keepInk = (i: Ink) => (draftInk = i);
 const keepWidth = (w: PenWidth) => (draftWidth = w);
 const keepSent = (v: typeof sent) => (sent = v);
 const markHintShown = () => (hintShown = true);
+const markGrowHintShown = () => (growHintShown = true);
 
 type Tool = Ink | 'silgi';
 const INK_LABEL: Record<Ink, string> = { mavi: 'Mavi', siyah: 'Siyah', kirmizi: 'Kırmızı' };
@@ -89,37 +94,101 @@ function WidthChoice(props: { width: PenWidth; on: boolean; onPress: () => void 
   );
 }
 
+/** Two fingers open the page up to this many times its fitted size. */
+const MAX_ZOOM = 4;
+/** A stroke this short (paper points) when a second finger lands was the start of a pinch, not writing. */
+const PINCH_GRACE_LEN = 6;
+
+type View2 = { z: number; x: number; y: number };
+
+/** Room around the page on the desk. */
+const pad = space.s3;
+/** At 1× an ordinary (A5) receipt fits the desk whole, as before; a long one runs below it. */
+const baseScale = (d: { w: number; h: number }) => Math.min((d.w - 2 * pad) / PAPER.w, (d.h - 2 * pad) / PAPER.h);
+
+function strokeLength(p: number[]): number {
+  let len = 0;
+  for (let i = 2; i + 1 < p.length; i += 2) len += Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]);
+  return len;
+}
+
 /**
  * A blank receipt to fill in by hand, like the paper receipt book: shop, date and columns are
  * printed, he writes with a finger or a pen, then sends it as a PDF or a picture.
+ *
+ * One finger always writes (or erases). Two fingers open the page up and move it around, as with
+ * a photo; that is also how a long receipt is scrolled. Writing in the last row adds more rows.
  */
 export default function HandwrittenReceipt() {
   const L = useLedger();
-  const { c } = useTheme();
+  const { c, type } = useTheme();
   const [hist, setHist] = useState<InkHistory>(draft);
   const [ink, setInkState] = useState<Ink>(draftInk);
   const [width, setWidthState] = useState<PenWidth>(draftWidth);
   const [erasing, setErasing] = useState(false);
   const [live, setLive] = useState('');
   const [cursor, setCursor] = useState<{ x: number; y: number } | null>(null);
-  const [box, setBox] = useState<{ w: number; h: number } | null>(null);
+  const [desk, setDesk] = useState<{ w: number; h: number } | null>(null);
+  const [view, setView] = useState<View2>({ z: 1, x: 0, y: 0 });
   const [busy, setBusy] = useState(false);
   const paper = useRef<PaperRef>(null);
-  const strokes = hist.now;
+  const strokes = hist.now.strokes;
+  const rows = hist.now.rows;
+  const ph = paperHeight(rows);
+
+  // The page moves under two fingers without re-rendering it; the new size is drawn when they lift.
+  const [tx] = useState(() => new Animated.Value(0));
+  const [ty] = useState(() => new Animated.Value(0));
+  const [sc] = useState(() => new Animated.Value(1));
 
   useEffect(() => {
-    if (draft.now.length === 0 && !hintShown) {
+    if (draft.now.strokes.length === 0 && !hintShown) {
       markHintShown();
-      toast('Kâğıda yazar gibi parmağınızla ya da kalemle yazın.');
+      toast('Kâğıda yazar gibi parmağınızla yazın. Büyütmek için iki parmağınızla açın.');
     }
   }, []);
 
-  const scale = box ? Math.min(box.w / PAPER.w, box.h / PAPER.h) : 0;
-  const pw = PAPER.w * scale;
+  const base = desk ? baseScale(desk) : 0;
+
+  /** Keeps the page on the desk: centred when it fits, otherwise no further than its edges. */
+  const clampView = (v: View2, pageH = ph, d = desk): View2 => {
+    if (!d) return v;
+    const base = baseScale(d);
+    const desk = d;
+    const z = Math.min(MAX_ZOOM, Math.max(1, v.z));
+    const w = PAPER.w * base * z;
+    const h = pageH * base * z;
+    const x = w + 2 * pad <= desk.w ? (desk.w - w) / 2 : Math.min(pad, Math.max(desk.w - w - pad, v.x));
+    const y = h + 2 * pad <= desk.h ? (desk.h - h) / 2 : Math.min(pad, Math.max(desk.h - h - pad, v.y));
+    return { z, x, y };
+  };
+
+  // The view being shown right now, pinch included; handlers read it, rendering uses `view`.
+  const vw = useRef<View2>(view);
+  const show = (v: View2) => {
+    vw.current = v;
+    tx.setValue(v.x);
+    ty.setValue(v.y);
+    sc.setValue(v.z / view.z);
+  };
+  const commit = (v: View2) => {
+    vw.current = v;
+    setView(v);
+  };
+  // Once the page is drawn at its new size, the stretch that stood in for it is taken off.
+  useLayoutEffect(() => {
+    tx.setValue(view.x);
+    ty.setValue(view.y);
+    sc.setValue(1);
+  }, [view, tx, ty, sc]);
 
   const shop = useMemo(() => shopLines(L.settings.shop, L.settings.businessName), [L.settings.shop, L.settings.businessName]);
 
-  const update = (h: InkHistory) => setHist(keepDraft(h));
+  const update = (h: InkHistory) => {
+    setHist(keepDraft(h));
+    // Fewer rows after an undo: keep the page on the desk.
+    if (h.now.rows !== rows) commit(clampView(vw.current, paperHeight(h.now.rows)));
+  };
   const pickInk = (i: Ink) => {
     setInkState(keepInk(i));
     setErasing(false);
@@ -130,12 +199,19 @@ export default function HandwrittenReceipt() {
   };
 
   // While writing: the stroke being drawn, mutated on every move and shown through `live`.
-  const pen = useRef<number[] | null>(null);
+  const pen = useRef<{ pts: number[] } | null>(null);
   // While erasing: the page as it was when the finger went down, what the sweep has taken off so
   // far, and where the finger was; the whole sweep becomes one undo step when the finger lifts.
   const sweep = useRef<{ base: Stroke[]; gone: Set<number>; x: number; y: number } | null>(null);
+  // Where the desk is on the screen, and the pinch in progress (null while writing).
+  const origin = useRef({ x: 0, y: 0 });
+  const pinch = useRef<{ d0: number; mx: number; my: number; v0: View2 } | 'done' | null>(null);
 
-  const at = (e: GestureResponderEvent) => [e.nativeEvent.locationX / scale, e.nativeEvent.locationY / scale] as const;
+  const onPaper = (pageX: number, pageY: number) => {
+    const v = vw.current;
+    const k = base * v.z;
+    return [(pageX - origin.current.x - v.x) / k, (pageY - origin.current.y - v.y) / k] as const;
+  };
 
   const eraseTo = (x: number, y: number) => {
     const s = sweep.current;
@@ -145,32 +221,41 @@ export default function HandwrittenReceipt() {
     s.x = x;
     s.y = y;
     setCursor({ x, y });
-    if (s.gone.size !== before) update({ ...hist, now: s.base.filter((_, i) => !s.gone.has(i)) });
+    if (s.gone.size !== before) setHist(keepDraft({ ...hist, now: { ...hist.now, strokes: s.base.filter((_, i) => !s.gone.has(i)) } }));
   };
 
   const endTouch = (keep: boolean) => {
-    const pts = pen.current;
+    const p = pen.current;
     const s = sweep.current;
     pen.current = null;
     sweep.current = null;
     setLive('');
     setCursor(null);
-    if (pts && keep && pts.length >= 2) {
-      update(pushInk(hist, [...strokes, { color: INKS[ink], width: PEN_WIDTHS[width], points: pts }]));
+    if (p && keep && p.pts.length >= 2) {
+      const next = addStroke(hist.now, { color: INKS[ink], width: PEN_WIDTHS[width], points: p.pts });
+      if (next.rows > rows && !growHintShown) {
+        markGrowHintShown();
+        toast('Fiş uzadı, altına yeni satırlar eklendi. Aşağı inmek için iki parmakla kaydırın.');
+      }
+      update(pushInk(hist, next));
     } else if (s && s.gone.size > 0) {
       const now = s.base.filter((_, i) => !s.gone.has(i));
+      const start = { ...hist, now: { ...hist.now, strokes: s.base } };
       // The sweep showed its result as it went; record it as one step from the page it started on.
-      update(keep ? pushInk({ ...hist, now: s.base }, now) : { ...hist, now: s.base });
+      update(keep ? pushInk(start, { ...hist.now, strokes: now }) : start);
     }
   };
 
   const touch = {
-    onStartShouldSetResponder: () => scale > 0,
-    onMoveShouldSetResponder: () => scale > 0,
+    onStartShouldSetResponder: () => base > 0,
+    onMoveShouldSetResponder: () => base > 0,
     // Nothing (a scroll, a back swipe) takes the pen away mid-word.
     onResponderTerminationRequest: () => false,
     onResponderGrant: (e: GestureResponderEvent) => {
-      const [x, y] = at(e);
+      const { pageX, pageY, locationX, locationY } = e.nativeEvent;
+      origin.current = { x: pageX - locationX, y: pageY - locationY };
+      pinch.current = null;
+      const [x, y] = onPaper(pageX, pageY);
       if (erasing) {
         sweep.current = { base: strokes, gone: new Set(), x, y };
         eraseTo(x, y);
@@ -178,26 +263,75 @@ export default function HandwrittenReceipt() {
       }
       const pts: number[] = [];
       addPoint(pts, x, y);
-      pen.current = pts;
+      pen.current = { pts };
       setLive(strokePath(pts));
     },
     onResponderMove: (e: GestureResponderEvent) => {
-      // A second finger (a palm, a pinch) neither writes nor erases.
-      if (e.nativeEvent.touches.length > 1) return;
-      const [x, y] = at(e);
+      const t = e.nativeEvent.touches;
+      if (t.length >= 2) {
+        const [a, b] = t;
+        const d = Math.max(1, Math.hypot(a.pageX - b.pageX, a.pageY - b.pageY));
+        const mx = (a.pageX + b.pageX) / 2 - origin.current.x;
+        const my = (a.pageY + b.pageY) / 2 - origin.current.y;
+        if (pinch.current === null || pinch.current === 'done') {
+          // The finger that went down first may have started a line: keep it only if it had
+          // really moved; a finger that sat still was the first half of the pinch.
+          const p = pen.current;
+          const writing = p !== null && strokeLength(p.pts) > PINCH_GRACE_LEN;
+          endTouch(writing || sweep.current !== null);
+          pinch.current = { d0: d, mx, my, v0: vw.current };
+          return;
+        }
+        const { d0, mx: mx0, my: my0, v0 } = pinch.current;
+        const z = Math.min(MAX_ZOOM, Math.max(1, (v0.z * d) / d0));
+        // The spot between the fingers stays under them.
+        const px = (mx0 - v0.x) / v0.z;
+        const py = (my0 - v0.y) / v0.z;
+        show(clampView({ z, x: mx - px * z, y: my - py * z }));
+        return;
+      }
+      // One finger left after a pinch: nothing happens until it lifts too.
+      if (pinch.current !== null) {
+        if (pinch.current !== 'done') {
+          pinch.current = 'done';
+          commit(vw.current);
+        }
+        return;
+      }
+      const { pageX, pageY } = e.nativeEvent;
+      const [x, y] = onPaper(pageX, pageY);
       if (sweep.current) return eraseTo(x, y);
-      const pts = pen.current;
-      if (pts && addPoint(pts, x, y)) setLive(strokePath(pts));
+      const p = pen.current;
+      if (p && addPoint(p.pts, x, y)) setLive(strokePath(p.pts));
     },
-    onResponderRelease: () => endTouch(true),
-    onResponderTerminate: () => endTouch(false),
+    onResponderRelease: () => {
+      if (pinch.current !== null) {
+        if (pinch.current !== 'done') commit(vw.current);
+        pinch.current = null;
+        return;
+      }
+      endTouch(true);
+    },
+    onResponderTerminate: () => {
+      if (pinch.current !== null) {
+        commit(vw.current);
+        pinch.current = null;
+        return;
+      }
+      endTouch(false);
+    },
   };
 
-  const onBox = (e: LayoutChangeEvent) => {
-    const w = e.nativeEvent.layout.width - 2 * space.s3;
-    const h = e.nativeEvent.layout.height - 2 * space.s3;
-    if (!box || Math.abs(box.w - w) > 1 || Math.abs(box.h - h) > 1) setBox({ w, h });
+  // A new desk size (first layout, rotation, keyboard): back to the whole page, fitted.
+  const onDesk = (e: LayoutChangeEvent) => {
+    const { width: w, height: h } = e.nativeEvent.layout;
+    if (desk && Math.abs(desk.w - w) <= 1 && Math.abs(desk.h - h) <= 1) return;
+    const d = { w, h };
+    setDesk(d);
+    commit(clampView({ z: 1, x: 0, y: pad }, ph, d));
   };
+
+  const fit = () => commit(clampView({ z: 1, x: 0, y: pad }));
 
   const clear = async () => {
     if (strokes.length === 0 && hist.past.length === 0) return;
@@ -215,14 +349,15 @@ export default function HandwrittenReceipt() {
     keepSent(null);
     setErasing(false);
     // A new page: the old page's steps don't carry over.
-    update(startHistory([]));
+    update(startHistory());
+    commit(clampView({ z: 1, x: 0, y: pad }, paperHeight(ROWS)));
   };
 
   /** Files the page as it was sent; the same page sent again updates its archive copy. */
   const archive = async () => {
     const encoded = encodeInk(strokes);
     const prev = sent ? L.handwritten.find((h) => h.id === sent!.id) : undefined;
-    const saved = await saveHandwritten({ id: prev?.id ?? '', createdAt: prev?.createdAt, date: L.today, shop, ink: encoded, sentAt: Date.now() });
+    const saved = await saveHandwritten({ id: prev?.id ?? '', createdAt: prev?.createdAt, date: L.today, shop, ink: encoded, rows, sentAt: Date.now() });
     if (!sent) toast('Fiş, gönderilen fişlere kaydedildi.', { label: 'Gör', run: () => router.push('/fisler') });
     keepSent({ id: saved.id, ink: encoded });
   };
@@ -235,7 +370,7 @@ export default function HandwrittenReceipt() {
     }
     setBusy(true);
     try {
-      const ok = await sendHandwritten(how, { shop, date: L.today, strokes }, paper, handwrittenFileName(L.today));
+      const ok = await sendHandwritten(how, { shop, date: L.today, strokes, rows }, paper, handwrittenFileName(L.today));
       if (!ok) toast('Bu telefonda paylaşma açılamadı.');
       else await archive();
     } catch {
@@ -247,6 +382,10 @@ export default function HandwrittenReceipt() {
 
   const canUndo = hist.past.length > 0;
   const canRedo = hist.future.length > 0;
+  const pw = PAPER.w * base * view.z;
+  const pageH = ph * base * view.z;
+  const zoomed = view.z > 1.05;
+  const tall = desk !== null && pageH + 2 * pad > desk.h;
 
   return (
     <Screen
@@ -284,19 +423,45 @@ export default function HandwrittenReceipt() {
           <IconBtn icon="file-outline" label="Temizle" showLabel rippleLight color={strokes.length ? c.red : c.ink3} onPress={() => void clear()} />
         </View>
       </View>
-      <View style={styles.desk} onLayout={onBox}>
-        {box && (
-          <HandwrittenPaper ref={paper} shop={shop} date={L.today} strokes={strokes} width={pw} shadow={c.shadow}>
-            {/* The touch layer sits on top; the drawings under it never take the touch. */}
-            <View style={StyleSheet.absoluteFill} {...touch}>
+      <View style={styles.desk} onLayout={onDesk}>
+        {desk && base > 0 && (
+          <Animated.View style={[styles.sheet, { transform: [{ translateX: tx }, { translateY: ty }, { scale: sc }] }]}>
+            <HandwrittenPaper ref={paper} shop={shop} date={L.today} strokes={strokes} rows={rows} width={pw} shadow={c.shadow}>
               {(live !== '' || cursor) && (
-                <Svg width={pw} height={(pw * PAPER.h) / PAPER.w} viewBox={`0 0 ${PAPER.w} ${PAPER.h}`} pointerEvents="none">
+                <Svg width={pw} height={pageH} viewBox={`0 0 ${PAPER.w} ${ph}`} style={StyleSheet.absoluteFill} pointerEvents="none">
                   {live !== '' && <Path d={live} fill="none" stroke={INKS[ink]} strokeWidth={PEN_WIDTHS[width]} strokeLinecap="round" strokeLinejoin="round" />}
                   {cursor && <Circle cx={cursor.x} cy={cursor.y} r={ERASER_R} fill="rgba(120,130,150,0.18)" stroke="#6b7280" strokeWidth={1} strokeDasharray="3 2" />}
                 </Svg>
               )}
-            </View>
-          </HandwrittenPaper>
+            </HandwrittenPaper>
+          </Animated.View>
+        )}
+        {/* The touch layer covers the whole desk, so a pinch can start beside the page too. */}
+        <View style={StyleSheet.absoluteFill} {...touch} />
+        {tall && desk && (
+          <View pointerEvents="none" style={[styles.track, { backgroundColor: c.rule }]}>
+            <View
+              style={[
+                styles.thumb,
+                {
+                  backgroundColor: c.ink3,
+                  height: `${Math.max(8, Math.min(100, (desk.h / (pageH + 2 * pad)) * 100))}%`,
+                  top: `${Math.max(0, Math.min(92, ((pad - view.y) / (pageH + 2 * pad)) * 100))}%`,
+                },
+              ]}
+            />
+          </View>
+        )}
+        {(zoomed || (tall && view.y < 0)) && (
+          <Pressable
+            onPress={fit}
+            accessibilityRole="button"
+            accessibilityLabel="Fişi ekrana sığdır, başına dön"
+            style={({ pressed }) => [styles.fit, { backgroundColor: c.cobalt, opacity: pressed ? 0.8 : 0.94 }]}
+          >
+            <Icon name="fit-to-page-outline" size={20} color={c.onCobalt} />
+            <Text style={[type.bodySmall, { color: c.onCobalt, fontSize: 14 }]}>Sığdır</Text>
+          </Pressable>
         )}
       </View>
     </Screen>
@@ -310,5 +475,9 @@ const styles = StyleSheet.create({
   dot: { width: 32, height: 32, borderRadius: 16, borderWidth: 1 },
   eraser: { alignItems: 'center', justifyContent: 'center' },
   width: { width: 56, height: 48, borderRadius: 12, borderWidth: 2, alignItems: 'center', justifyContent: 'center', gap: 4 },
-  desk: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: space.s3 },
+  desk: { flex: 1, overflow: 'hidden' },
+  sheet: { position: 'absolute', left: 0, top: 0, transformOrigin: 'left top' },
+  track: { position: 'absolute', right: 3, top: space.s3, bottom: space.s3, width: 4, borderRadius: 2 },
+  thumb: { position: 'absolute', left: 0, right: 0, borderRadius: 2 },
+  fit: { position: 'absolute', right: space.s3, bottom: space.s3, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: space.s3, minHeight: 44, borderRadius: 22 },
 });
