@@ -1,0 +1,22 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'expo.modules.inkreader'
+version = '0.1.0'
+
+android {
+  namespace "expo.modules.inkreader"
+  defaultConfig {
+    versionCode 1
+    versionName '0.1.0'
+    consumerProguardFiles 'proguard-rules.pro'
+  }
+}
+
+dependencies {
+  implementation 'com.facebook.react:react-android'
+  // On-device handwriting recognition. The Turkish model (~20 MB) is downloaded once, then works offline.
+  implementation 'com.google.mlkit:digital-ink-recognition:19.0.0'
+}
