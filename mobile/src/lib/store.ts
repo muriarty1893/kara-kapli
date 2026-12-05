@@ -4,7 +4,7 @@ import { todayISO } from './dates';
 import { newId } from './ids';
 import { accountBalances, isActive, kasaBalance, partyBalances, receivables } from './ledger';
 import { fillDemoCosts } from './demo';
-import { EMPTY_SHOP } from './documents';
+import { EMPTY_SHOP, seedShopName } from './documents';
 import type { CostChange } from './purchase';
 import { stockLevels } from './stock';
 import type { Account, Category, CategoryKind, Cheque, ChequeStatus, Entry, HandwrittenReceipt, ISODate, Kurus, LedgerData, Party, Product, Settings, ShopInfo, StockCount } from './types';
@@ -17,6 +17,8 @@ export const DEFAULT_SETTINGS: Settings = {
   pinSalt: null,
   lastBackupAt: null,
   onboarded: false,
+  // A new install never gets the one-off shop name (seedShopName); only settings saved before it existed lack this.
+  shopNameSeeded: true,
   shop: EMPTY_SHOP,
   productGroups: [],
 };
@@ -190,6 +192,12 @@ export async function init() {
   if (filled.entries.length) {
     await db.putMany('entries', filled.entries);
     data.entries = filled.entries.reduce(upsert, data.entries);
+  }
+  // One-off upgrade: phones already in use keep the shop name their documents showed.
+  const seeded = seedShopName(data.settings);
+  if (seeded) {
+    await db.saveSettings(seeded);
+    data.settings = seeded;
   }
   set({
     entries: data.entries,

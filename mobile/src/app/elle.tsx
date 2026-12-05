@@ -117,7 +117,7 @@ export default function HandwrittenReceipt() {
   const scale = box ? Math.min(box.w / PAPER.w, box.h / PAPER.h) : 0;
   const pw = PAPER.w * scale;
 
-  const shop = useMemo(() => shopLines(L.settings.shop), [L.settings.shop]);
+  const shop = useMemo(() => shopLines(L.settings.shop, L.settings.businessName), [L.settings.shop, L.settings.businessName]);
 
   const update = (h: InkHistory) => setHist(keepDraft(h));
   const pickInk = (i: Ink) => {

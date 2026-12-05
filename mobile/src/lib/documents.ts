@@ -7,7 +7,7 @@
 import { formatDateNumeric, toISO } from './dates';
 import { formatQty, isActive, partyEffect, statement } from './ledger';
 import { amountToWordsTR, formatTL } from './money';
-import type { Entry, ISODate, Kurus, Party, Product, ShopInfo } from './types';
+import type { Entry, ISODate, Kurus, Party, Product, Settings, ShopInfo } from './types';
 
 export const EMPTY_SHOP: ShopInfo = { name: '', phone: '', address: '', taxOffice: '', taxNumber: '', fax: '', website: '', email: '' };
 
@@ -19,16 +19,25 @@ export const NOT_A_TAX_DOCUMENT = 'Bilgi amaçlıdır, mali değeri yoktur. Fatu
 /** Money on documents always shows kuruş: "1.250,00 ₺". */
 export const docTL = (k: Kurus) => formatTL(k, true);
 
-/** The shop's name on every document until another one is typed in Settings. */
-export const DEFAULT_SHOP_NAME = 'İnter Musluk Mahmut';
-
 /** Shop header lines, skipping empty fields. The first line is the shop's name. */
-export function shopLines(shop: ShopInfo): string[] {
+export function shopLines(shop: ShopInfo, fallbackName: string): string[] {
   const t = (s: string) => s.trim();
   const tax = [t(shop.taxOffice) && `${t(shop.taxOffice)} V.D.`, t(shop.taxNumber) && `VKN/TCKN ${t(shop.taxNumber)}`].filter(Boolean).join(' · ');
   const contact = [t(shop.phone) && `Tel ${t(shop.phone)}`, t(shop.fax) && `Faks ${t(shop.fax)}`].filter(Boolean).join(' · ');
   const web = [t(shop.email), t(shop.website)].filter(Boolean).join(' · ');
-  return [t(shop.name) || DEFAULT_SHOP_NAME, t(shop.address), contact, tax, web].filter((l): l is string => !!l);
+  return [t(shop.name) || t(fallbackName), t(shop.address), contact, tax, web].filter((l): l is string => !!l);
+}
+
+/**
+ * One-off upgrade for the phones the app ran on before it was shared (the developer's father's):
+ * for a while their documents were headed "İnter Musluk Mahmut" whenever the shop name was empty,
+ * so that name is written into their settings once. Returns the settings to save, or null when
+ * there is nothing to do: already done, or a fresh install (no settings yet), which starts empty.
+ */
+export function seedShopName(s: Settings | null): Settings | null {
+  if (!s || s.shopNameSeeded) return null;
+  const shop = { ...EMPTY_SHOP, ...s.shop };
+  return { ...s, shopNameSeeded: true, shop: s.onboarded && !shop.name.trim() ? { ...shop, name: 'İnter Musluk Mahmut' } : shop };
 }
 
 /** Short reference printed on a receipt, so both sides can refer to it later. */
@@ -94,6 +103,7 @@ export function buildStatement(opts: {
   entries: Entry[];
   party: Party;
   shop: ShopInfo;
+  ownerName: string;
   from: ISODate | null;
   to: ISODate;
   now?: Date;
@@ -111,7 +121,7 @@ export function buildStatement(opts: {
     balance,
   }));
   return {
-    shop: shopLines(opts.shop),
+    shop: shopLines(opts.shop, opts.ownerName),
     partyName: party.name,
     partyPhone: party.phone,
     partyAddress: party.address ?? '',
@@ -178,6 +188,7 @@ export function buildReceipt(opts: {
   entries: Entry[];
   party: Party | null;
   shop: ShopInfo;
+  ownerName: string;
   unitLabel: (u: NonNullable<Entry['items']>[number]['unit']) => string;
   now?: Date;
 }): ReceiptDoc {
@@ -232,7 +243,7 @@ export function buildReceipt(opts: {
     title: kind === 'satis' ? 'SATIŞ FİŞİ' : kind === 'tahsilat' ? 'TAHSİLAT MAKBUZU' : 'ÖDEME MAKBUZU',
     number: docNumber(e.id),
     date: e.date,
-    shop: shopLines(opts.shop),
+    shop: shopLines(opts.shop, opts.ownerName),
     partyName: party?.name ?? null,
     lines,
     total: e.amount,
@@ -275,6 +286,7 @@ export const CATALOG_OTHER = 'Diğer';
 export function buildCatalog(opts: {
   products: Product[];
   shop: ShopInfo;
+  ownerName: string;
   /** Only this group, or every product when null. */
   group: string | null;
   unitLabel: (u: string) => string;
@@ -293,7 +305,7 @@ export function buildCatalog(opts: {
   const sections = named.map((g) => ({ group: g as string | null, items: sorted(byGroup.get(g)!) }));
   const loose = byGroup.get('');
   if (loose) sections.push({ group: named.length ? CATALOG_OTHER : null, items: sorted(loose) });
-  return { shop: shopLines(opts.shop), sections, count: list.length, issuedAt: opts.now ?? new Date() };
+  return { shop: shopLines(opts.shop, opts.ownerName), sections, count: list.length, issuedAt: opts.now ?? new Date() };
 }
 
 export const catalogNote = (d: Date) => `Fiyatlar ${formatDateNumeric(toISO(d))} tarihlidir, önceden haber verilmeden değişebilir.`;

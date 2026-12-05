@@ -187,6 +187,8 @@ export interface Settings {
   shop: ShopInfo;
   /** Product groups he added before any product uses them. Groups in use come from the products. */
   productGroups: string[];
+  /** Set once the one-off shop-name upgrade has run (lib/documents.ts seedShopName). */
+  shopNameSeeded?: boolean;
 }
 
 export interface LedgerData {

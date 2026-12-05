@@ -32,10 +32,11 @@ export default function CatalogScreen() {
       buildCatalog({
         products: L.products,
         shop,
+        ownerName: L.settings.businessName,
         group: group === ALL ? null : group,
         unitLabel: (u) => unitLabel(u),
       }),
-    [L.products, shop, group],
+    [L.products, shop, L.settings.businessName, group],
   );
 
   if (L.activeProducts.length === 0) {

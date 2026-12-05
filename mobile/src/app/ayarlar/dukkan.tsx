@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { Text } from 'react-native';
-import { DEFAULT_SHOP_NAME } from '../../lib/documents';
 import { updateSettings, useLedger } from '../../lib/store';
 import type { ShopInfo } from '../../lib/types';
 import { Btn, Field, Input, Section, TopBar } from '../../ui/components';
@@ -30,7 +29,7 @@ export default function ShopScreen() {
       </Text>
       <Section title="Dükkân">
         <Field label="Dükkân ya da firma adı" hint={L.settings.businessName ? `Boş bırakırsanız “${L.settings.businessName}” yazılır.` : null}>
-          <Input value={f.name} onChangeText={set('name')} autoCapitalize="words" placeholder={DEFAULT_SHOP_NAME} accessibilityLabel="Dükkân ya da firma adı" />
+          <Input value={f.name} onChangeText={set('name')} autoCapitalize="words" placeholder="Örn. Yıldız Hırdavat" accessibilityLabel="Dükkân ya da firma adı" />
         </Field>
         <Field label="Telefon">
           <Input value={f.phone} onChangeText={set('phone')} keyboardType="phone-pad" placeholder="0xxx xxx xx xx" accessibilityLabel="Dükkân telefonu" />
