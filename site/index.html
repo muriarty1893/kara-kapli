@@ -12,191 +12,315 @@
 <meta property="og:description" content="Veresiye, satış, tahsilat ve elle fiş. Ücretsiz Android uygulaması; bilgileriniz telefonunuzda kalır.">
 <meta property="og:url" content="https://hesap-defteri-zeta.vercel.app/">
 <meta property="og:image" content="https://hesap-defteri-zeta.vercel.app/img/og.png">
-<link rel="canonical" href="https://hesap-defteri-zeta.vercel.app/">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://hesap-defteri-zeta.vercel.app/">
 <link rel="icon" href="/img/favicon.png" type="image/png">
 <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
-<link rel="preload" href="/fonts/barlow-condensed-700-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="/fonts/barlow-400-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/atkinson-next-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/atkinson-next-latin-ext.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/fonts.css">
 <link rel="stylesheet" href="/style.css">
 <script src="/main.js" defer></script>
 </head>
 <body>
 
-<header class="wall">
-  <a class="nameplate" href="#" aria-label="Hesap Defteri, sayfanın başı">
-    <img src="/img/icon-192.png" alt="" width="40" height="40">
-    <span>Hesap Defteri</span>
-  </a>
-  <nav class="wall-nav" aria-label="Sayfa içi">
-    <a href="#neler-var">Neler var</a>
-    <a href="#kurulum">Kurulum</a>
-    <a href="#gizlilik">Gizlilik</a>
-  </nav>
+<!-- Icons (Lucide, ISC licence), drawn once and reused. -->
+<svg class="sprite" aria-hidden="true" focusable="false">
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></symbol>
+  <symbol id="i-cart" viewBox="0 0 24 24"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/></symbol>
+  <symbol id="i-wallet" viewBox="0 0 24 24"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></symbol>
+  <symbol id="i-pen" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.38 3.62a1 1 0 0 1 3 3L7.37 18.64a2 2 0 0 1-.86.5l-2.87.84a.5.5 0 0 1-.62-.62l.84-2.87a2 2 0 0 1 .5-.86z"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M16 13H8"/><path d="M16 17H8"/><path d="M10 9H8"/></symbol>
+  <symbol id="i-calendar" viewBox="0 0 24 24"><path d="M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h5"/><path d="M17.5 17.5 16 16.3V14"/><circle cx="16" cy="16" r="6"/></symbol>
+  <symbol id="i-package" viewBox="0 0 24 24"><path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z"/><path d="M12 22V12"/><path d="m3.3 7 7.7 4.73a2 2 0 0 0 2 0L20.7 7"/><path d="m7.5 4.27 9 5.15"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></symbol>
+  <symbol id="i-user-x" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="m17 8 5 5"/><path d="m22 8-5 5"/></symbol>
+  <symbol id="i-wifi-off" viewBox="0 0 24 24"><path d="M12 20h.01"/><path d="M8.5 16.43a5 5 0 0 1 7 0"/><path d="M5 12.86a10 10 0 0 1 5.17-2.69"/><path d="M19 12.86a10 10 0 0 0-2-1.52"/><path d="M2 8.82a15 15 0 0 1 4.18-2.64"/><path d="M22 8.82a15 15 0 0 0-11.29-3.76"/><path d="m2 2 20 20"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><rect width="14" height="20" x="5" y="2" rx="2"/><path d="M12 18h.01"/></symbol>
+  <symbol id="i-code" viewBox="0 0 24 24"><path d="m16 18 6-6-6-6"/><path d="m8 6-6 6 6 6"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+</svg>
+
+<a class="skip" href="#icerik">İçeriğe geç</a>
+
+<header class="top">
+  <div class="wrap top-row">
+    <a class="brand" href="#" aria-label="Hesap Defteri, sayfanın başı">
+      <img src="/img/icon-192.png" alt="" width="36" height="36">
+      <span>Hesap Defteri</span>
+    </a>
+    <nav class="top-nav" aria-label="Sayfa içi">
+      <a href="#ozellikler">Özellikler</a>
+      <a href="#ekranlar">Ekranlar</a>
+      <a href="#kurulum">Kurulum</a>
+      <a href="#sss">Sorular</a>
+    </nav>
+    <a class="btn btn-small" data-download href="https://github.com/muriarty1893/kara-kapli/releases/latest/download/HesapDefteri.apk" download>
+      <svg class="ic" aria-hidden="true"><use href="#i-download"/></svg>İndir
+    </a>
+  </div>
 </header>
 
-<main>
+<main id="icerik">
   <section class="hero" aria-labelledby="baslik">
-    <div class="hero-copy">
-      <h1 id="baslik">Tezgâhtaki defter, artık telefonda.</h1>
-      <p class="lede">Veresiye, satış, tahsilat ve elle fiş. Dükkân için yapıldı, internetsiz çalışır, ücretsizdir.</p>
-    </div>
+    <div class="wrap hero-grid">
+      <div class="hero-copy">
+        <p class="eyebrow">Esnaf için ücretsiz Android uygulaması</p>
+        <h1 id="baslik">Tezgâhtaki defter, artık telefonda.</h1>
+        <p class="lede">Veresiye, satış, tahsilat ve elle fiş. Dükkân için yapıldı, internetsiz çalışır, ücretsizdir.</p>
 
-    <div class="counter">
-      <div class="obj ledger" aria-hidden="true">
-        <span class="ledger-band"></span>
-        <span class="ledger-label">VERESİYE</span>
+        <div class="cta" data-hero-cta>
+          <a class="btn btn-download" data-download href="https://github.com/muriarty1893/kara-kapli/releases/latest/download/HesapDefteri.apk" download>
+            <svg class="ic ic-lg" aria-hidden="true"><use href="#i-download"/></svg>
+            <span class="btn-text">
+              <span class="btn-word">Uygulamayı indir</span>
+              <span class="btn-meta" data-meta>Android · ücretsiz</span>
+            </span>
+          </a>
+          <a class="link-arrow" href="#kurulum">Nasıl kurulur? <svg class="ic" aria-hidden="true"><use href="#i-down"/></svg></a>
+        </div>
+        <p class="fine">Android 7 ve üstü. iPhone sürümü yok.</p>
+
+        <ul class="ticks" aria-label="Kısaca">
+          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>Ücretsiz, reklamsız</li>
+          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>İnternetsiz çalışır</li>
+          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>Hesap açmak yok</li>
+          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>Bilgiler telefonda kalır</li>
+        </ul>
       </div>
 
-      <a class="obj pad" href="#dene" aria-label="Elle fişi deneyin: aşağıda parmağınızla yazın">
-        <svg viewBox="0 0 220 280" class="pad-sheet" aria-hidden="true">
-          <rect width="220" height="280" fill="#fff"/>
-          <rect width="220" height="14" fill="#e2e8f2"/>
-          <text x="14" y="38" class="pad-print">FİŞ</text>
-          <text x="14" y="58" class="pad-small">Sayın</text>
-          <line x1="48" y1="60" x2="206" y2="60" stroke="#b9c0cc"/>
-          <text x="54" y="56" class="ink">Ahmet usta</text>
-          <g stroke="#b9c0cc">
-            <line x1="14" y1="96" x2="206" y2="96"/><line x1="14" y1="130" x2="206" y2="130"/>
-            <line x1="14" y1="164" x2="206" y2="164"/><line x1="14" y1="198" x2="206" y2="198"/>
-            <line x1="44" y1="74" x2="44" y2="232"/><line x1="150" y1="74" x2="150" y2="232"/>
-          </g>
-          <rect x="14" y="74" width="192" height="158" fill="none" stroke="#15171c"/>
-          <text x="22" y="122" class="ink">2</text><text x="52" y="122" class="ink">Silikon</text><text x="160" y="122" class="ink">290</text>
-          <text x="22" y="156" class="ink">1</text><text x="52" y="156" class="ink">Vida 5x60</text><text x="160" y="156" class="ink">125</text>
-          <text x="96" y="256" class="pad-small">TOPLAM</text>
-          <text x="154" y="258" class="ink">415</text>
-          <text x="10" y="252" class="ink ink-note">Siz de yazın</text>
-          <path d="M40 258 q-4 12 6 18 m0 0 l-7 -1 m7 1 l-1 -7" class="ink-arrow"/>
-        </svg>
-      </a>
-
-      <p class="obj sample-tag">Örnek veriler<span>Ekrandaki isimler ve tutarlar örnektir.</span></p>
-      <div class="obj phone" aria-hidden="true">
-        <img src="/img/hero-sale.webp" alt="" width="540" height="1200">
-      </div>
-    </div>
-
-    <div class="edge">
-      <a class="plate plate-download" data-download href="https://github.com/muriarty1893/kara-kapli/releases/latest/download/HesapDefteri.apk" download>
-        <span class="screws" aria-hidden="true"></span>
-        <span class="plate-word">İndir</span>
-        <span class="plate-meta" data-meta>Android · ücretsiz</span>
-      </a>
-      <p class="edge-note">Android 7 ve üstü. iPhone sürümü yok. Kurulum üç adım: <a href="#kurulum">aşağıda</a>.</p>
+      <figure class="hero-phone">
+        <div class="device">
+          <img src="/img/hero-sale.webp" alt="Satış ekranı: sepetteki ürünler ve toplam tutar" width="540" height="1200" fetchpriority="high">
+        </div>
+        <figcaption>Görüntüdeki isimler ve tutarlar örnektir.</figcaption>
+      </figure>
     </div>
   </section>
 
-  <section class="section" id="neler-var" aria-labelledby="neler-baslik">
-    <div class="receipt">
-      <h2 id="neler-baslik">Neler var</h2>
-      <p class="receipt-sub">Hesap Defteri'nin yaptıkları, fiş gibi.</p>
-      <table class="receipt-table">
-        <thead><tr><th scope="col">Ne</th><th scope="col">Ne işe yarar</th></tr></thead>
-        <tbody>
-          <tr><th scope="row">Veresiye</th><td>Kim ne kadar borçlu, toptancıya ne kadar borcunuz var. Bakiye kendiliğinden tutulur.</td></tr>
-          <tr><th scope="row">Satış</th><td>Ürünü listeden seçin, adedi girin, toplamı uygulama hesaplar. Peşin, kart ya da veresiye.</td></tr>
-          <tr><th scope="row">Tahsilat</th><td>Müşteri borcunu ödeyince iki dokunuş. Borç düşer, kasa artar.</td></tr>
-          <tr><th scope="row">Elle fiş</th><td>Fişi kâğıda değil telefona yazın, parmakla ya da kalemle. PDF ya da resim olarak gönderin, arşivde kalsın.</td></tr>
-          <tr><th scope="row">Ekstre</th><td>Bir müşterinin bütün hesabı tek sayfada. WhatsApp'tan PDF olarak gider.</td></tr>
-          <tr><th scope="row">Çek, senet</th><td>Vadesi yaklaşanı önceden gösterir.</td></tr>
-          <tr><th scope="row">Stok</th><td>İsterseniz rafta kaç tane kaldığını tutar. Satış yaptıkça düşer.</td></tr>
-          <tr><th scope="row">Sesle yazma</th><td>"Ahmet'ten 500 lira tahsilat" deyin, form dolsun.</td></tr>
-        </tbody>
-        <tfoot><tr><th scope="row">Toplam</th><td><strong>0,00 ₺</strong> · Ücretsiz, reklamsız</td></tr></tfoot>
-      </table>
+  <section class="band" id="ozellikler" aria-labelledby="ozellik-baslik">
+    <div class="wrap">
+      <header class="head">
+        <h2 id="ozellik-baslik">Defterde ne varsa, burada da var</h2>
+        <p>Büyük yazı, az düğme. Hesabı uygulama tutar.</p>
+      </header>
+      <ul class="features">
+        <li class="feature">
+          <span class="badge badge-red"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg></span>
+          <h3>Veresiye</h3>
+          <p>Kim ne kadar borçlu, toptancıya ne kadar borcunuz var. Bakiye kendiliğinden tutulur.</p>
+        </li>
+        <li class="feature">
+          <span class="badge"><svg class="ic" aria-hidden="true"><use href="#i-cart"/></svg></span>
+          <h3>Satış</h3>
+          <p>Ürünü listeden seçin, adedi girin, toplamı uygulama hesaplar. Peşin, kart ya da veresiye.</p>
+        </li>
+        <li class="feature">
+          <span class="badge badge-green"><svg class="ic" aria-hidden="true"><use href="#i-wallet"/></svg></span>
+          <h3>Tahsilat</h3>
+          <p>Müşteri borcunu ödeyince iki dokunuş. Borç düşer, kasa artar.</p>
+        </li>
+        <li class="feature">
+          <span class="badge"><svg class="ic" aria-hidden="true"><use href="#i-pen"/></svg></span>
+          <h3>Elle fiş</h3>
+          <p>Fişi kâğıda değil telefona yazın, parmakla ya da kalemle. PDF ya da resim olarak gönderin, arşivde kalsın.</p>
+        </li>
+        <li class="feature">
+          <span class="badge"><svg class="ic" aria-hidden="true"><use href="#i-file"/></svg></span>
+          <h3>Ekstre</h3>
+          <p>Bir müşterinin bütün hesabı tek sayfada. WhatsApp'tan PDF olarak gider.</p>
+        </li>
+        <li class="feature">
+          <span class="badge"><svg class="ic" aria-hidden="true"><use href="#i-calendar"/></svg></span>
+          <h3>Çek, senet</h3>
+          <p>Vadesi yaklaşanı önceden gösterir.</p>
+        </li>
+        <li class="feature">
+          <span class="badge"><svg class="ic" aria-hidden="true"><use href="#i-package"/></svg></span>
+          <h3>Stok</h3>
+          <p>İsterseniz rafta kaç tane kaldığını tutar. Satış yaptıkça düşer.</p>
+        </li>
+        <li class="feature">
+          <span class="badge"><svg class="ic" aria-hidden="true"><use href="#i-mic"/></svg></span>
+          <h3>Sesle yazma</h3>
+          <p>"Ahmet'ten 500 lira tahsilat" deyin, form dolsun.</p>
+        </li>
+      </ul>
     </div>
   </section>
 
-  <section class="section screens" aria-labelledby="ekran-baslik">
-    <h2 id="ekran-baslik">Ekranlar</h2>
-    <p class="section-sub">Büyük yazı, az düğme. Görüntülerdeki isimler ve tutarlar örnektir.</p>
-    <ul class="screen-row">
-      <li><img src="/img/home.webp" alt="Ana sayfa: alacak 8.321 lira, borç 35.684 lira, Satış ve Tahsilat düğmeleri" width="540" height="1200" loading="lazy"><span class="tag">Ana sayfa</span></li>
-      <li><img src="/img/sale.webp" alt="Satış ekranı: sepette üç ürün, toplam 100 lira" width="540" height="1200" loading="lazy"><span class="tag">Satış</span></li>
-      <li><img src="/img/person.webp" alt="Müşteri sayfası: Ahmet Yılmaz size 2.500 lira borçlu" width="540" height="1200" loading="lazy"><span class="tag">Müşteri</span></li>
-      <li><img src="/img/statement.webp" alt="Hesap ekstresi: tarihli satışlar ve ödemeler, bakiye 2.500 lira" width="540" height="1200" loading="lazy"><span class="tag">Ekstre</span></li>
-      <li><img src="/img/products.webp" alt="Ürünler listesi: fiyatlar ve stok" width="540" height="1200" loading="lazy"><span class="tag">Ürünler</span></li>
+  <section class="section" id="ekranlar" aria-labelledby="ekran-baslik">
+    <div class="wrap">
+      <header class="head head-row">
+        <div>
+          <h2 id="ekran-baslik">Ekranlar</h2>
+          <p>Görüntülerdeki isimler ve tutarlar örnektir.</p>
+        </div>
+        <div class="pager" aria-label="Ekran görüntüleri arasında gezin">
+          <button type="button" class="round" data-shots-prev aria-label="Önceki ekran"><svg class="ic" aria-hidden="true"><use href="#i-left"/></svg></button>
+          <button type="button" class="round" data-shots-next aria-label="Sonraki ekran"><svg class="ic" aria-hidden="true"><use href="#i-right"/></svg></button>
+        </div>
+      </header>
+    </div>
+    <ul class="shots" data-shots tabindex="0" aria-label="Ekran görüntüleri, yana kaydırılır">
+      <li><figure><img src="/img/home.webp" alt="Ana sayfa: alacak 8.321 lira, borç 35.684 lira, Satış ve Tahsilat düğmeleri" width="540" height="1200" loading="lazy"><figcaption>Ana sayfa</figcaption></figure></li>
+      <li><figure><img src="/img/sale.webp" alt="Satış ekranı: sepette üç ürün, toplam 100 lira" width="540" height="1200" loading="lazy"><figcaption>Satış</figcaption></figure></li>
+      <li><figure><img src="/img/person.webp" alt="Müşteri sayfası: Ahmet Yılmaz size 2.500 lira borçlu" width="540" height="1200" loading="lazy"><figcaption>Müşteri</figcaption></figure></li>
+      <li><figure><img src="/img/statement.webp" alt="Hesap ekstresi: tarihli satışlar ve ödemeler, bakiye 2.500 lira" width="540" height="1200" loading="lazy"><figcaption>Ekstre</figcaption></figure></li>
+      <li><figure><img src="/img/products.webp" alt="Ürünler listesi: fiyatlar ve stok" width="540" height="1200" loading="lazy"><figcaption>Ürünler</figcaption></figure></li>
+      <li><figure><img src="/img/elle.webp" alt="Elle fiş: telefona parmakla yazılmış fiş" width="540" height="1200" loading="lazy"><figcaption>Elle fiş</figcaption></figure></li>
     </ul>
   </section>
 
-  <section class="section try" id="dene" aria-labelledby="dene-baslik">
-    <h2 id="dene-baslik">Elle fişi burada deneyin</h2>
-    <p class="section-sub">Uygulamadaki fişin aynısı. "Kalemi al"a dokunun, parmağınızla yazın.</p>
-    <div class="try-tools" role="toolbar" aria-label="Kalem">
-      <button type="button" class="pen-toggle" data-pen-toggle aria-pressed="false">Kalemi al</button>
-      <span class="inks" role="radiogroup" aria-label="Mürekkep">
-        <button type="button" class="ink-dot" data-ink="#1b2f8f" role="radio" aria-checked="true" aria-label="Mavi"></button>
-        <button type="button" class="ink-dot" data-ink="#16181d" role="radio" aria-checked="false" aria-label="Siyah"></button>
-        <button type="button" class="ink-dot" data-ink="#c0262d" role="radio" aria-checked="false" aria-label="Kırmızı"></button>
-      </span>
-      <button type="button" class="tool" data-undo disabled>Geri al</button>
-      <button type="button" class="tool" data-clear disabled>Temizle</button>
-    </div>
-    <div class="try-paper" data-paper>
-      <div class="try-form" data-form></div>
-      <svg class="try-ink" data-ink-layer viewBox="0 0 420 595" aria-label="Yazı alanı"></svg>
-      <p class="try-hint" data-hint>Yazmak için önce "Kalemi al"a dokunun. Böylece sayfa kayarken yanlışlıkla çizmezsiniz.</p>
+  <section class="band" id="dene" aria-labelledby="dene-baslik">
+    <div class="wrap try-grid">
+      <header class="head">
+        <h2 id="dene-baslik">Elle fişi burada deneyin</h2>
+        <p>Uygulamadaki fişin aynısı. "Kalemi al"a dokunun, parmağınızla yazın.</p>
+        <div class="try-tools" role="toolbar" aria-label="Kalem">
+          <button type="button" class="btn btn-primary" data-pen-toggle aria-pressed="false">Kalemi al</button>
+          <span class="inks" role="radiogroup" aria-label="Mürekkep">
+            <button type="button" class="ink-dot" data-ink="#1b2f8f" role="radio" aria-checked="true" aria-label="Mavi"></button>
+            <button type="button" class="ink-dot" data-ink="#16181d" role="radio" aria-checked="false" aria-label="Siyah"></button>
+            <button type="button" class="ink-dot" data-ink="#c0262d" role="radio" aria-checked="false" aria-label="Kırmızı"></button>
+          </span>
+          <button type="button" class="btn btn-ghost" data-undo disabled>Geri al</button>
+          <button type="button" class="btn btn-ghost" data-clear disabled>Temizle</button>
+        </div>
+      </header>
+      <div class="try-paper" data-paper>
+        <div class="try-form" data-form></div>
+        <svg class="try-ink" data-ink-layer viewBox="0 0 420 595" aria-label="Yazı alanı"></svg>
+        <p class="try-hint">Yazmak için önce "Kalemi al"a dokunun. Böylece sayfa kayarken yanlışlıkla çizmezsiniz.</p>
+      </div>
     </div>
   </section>
 
-  <section class="section install" id="kurulum" aria-labelledby="kurulum-baslik">
-    <h2 id="kurulum-baslik">Kurulum</h2>
-    <p class="section-sub">Uygulama Play Store'da değil; dosyayı buradan indirip kurarsınız. Bir kere yapılır.</p>
-    <ol class="steps">
-      <li class="step">
-        <span class="house-no" aria-hidden="true">1</span>
-        <div>
+  <section class="section" id="kurulum" aria-labelledby="kurulum-baslik">
+    <div class="wrap">
+      <header class="head">
+        <h2 id="kurulum-baslik">Kurulum üç adım</h2>
+        <p>Uygulama Play Store'da değil; dosyayı buradan indirip kurarsınız. Bir kere yapılır.</p>
+      </header>
+      <ol class="steps">
+        <li class="step">
+          <span class="step-no" aria-hidden="true">1</span>
           <h3>İndirin</h3>
-          <p>Yeşil "İndir" levhasına dokunun. Telefon dosyayı indirir. Dosya büyük, Wi-Fi'da indirmek iyi olur.</p>
-        </div>
-      </li>
-      <li class="step">
-        <span class="house-no" aria-hidden="true">2</span>
-        <div>
+          <p>"Uygulamayı indir" düğmesine dokunun. Telefon dosyayı indirir. Dosya büyük, Wi-Fi'da indirmek iyi olur.</p>
+        </li>
+        <li class="step">
+          <span class="step-no" aria-hidden="true">2</span>
           <h3>İzin verin</h3>
           <p>İnen dosyayı açın. Telefon "bu kaynaktan uygulama yüklemeye izin verilmiyor" derse <strong>Ayarlar</strong>'a dokunup <strong>Bu kaynaktan izin ver</strong>'i açın, geri dönün. "Uygulama taranmadı" uyarısı gelirse <strong>Yine de yükle</strong> deyin.</p>
-        </div>
-      </li>
-      <li class="step">
-        <span class="house-no" aria-hidden="true">3</span>
-        <div>
+        </li>
+        <li class="step">
+          <span class="step-no" aria-hidden="true">3</span>
           <h3>Açın</h3>
           <p>Hesap Defteri'ni açın, adınızı yazın. İsterseniz önce örnek verilerle deneyin, sonra tek dokunuşla silin.</p>
-        </div>
-      </li>
-    </ol>
-    <p class="install-note">Güncellemeler kendiliğinden haber verilir: yeni sürüm çıkınca uygulama "Yeni sürüm var" der.</p>
-  </section>
-
-  <section class="section privacy" id="gizlilik" aria-labelledby="gizlilik-baslik">
-    <div class="plate plate-sign">
-      <span class="screws" aria-hidden="true"></span>
-      <h2 id="gizlilik-baslik">Bilgileriniz telefonunuzda kalır.</h2>
+        </li>
+      </ol>
+      <div class="install-cta">
+        <a class="btn btn-download" data-download href="https://github.com/muriarty1893/kara-kapli/releases/latest/download/HesapDefteri.apk" download>
+          <svg class="ic ic-lg" aria-hidden="true"><use href="#i-download"/></svg>
+          <span class="btn-text">
+            <span class="btn-word">Uygulamayı indir</span>
+            <span class="btn-meta" data-meta>Android · ücretsiz</span>
+          </span>
+        </a>
+        <p class="fine">Güncellemeler kendiliğinden haber verilir: yeni sürüm çıkınca uygulama "Yeni sürüm var" der.</p>
+      </div>
     </div>
-    <ul class="facts">
-      <li><strong>Hesap açmak yok.</strong> E-posta, şifre, üyelik istemez.</li>
-      <li><strong>İnternet gerekmez.</strong> Uygulama internete yalnızca yeni sürüm var mı diye bakmak için bağlanır.</li>
-      <li><strong>Yedek sizde.</strong> Telefonun kendi Google yedeğine girer; isterseniz yedek dosyası da alırsınız.</li>
-      <li><strong>Kaynak kodu açık.</strong> Ne yaptığı herkesin görebileceği yerde: <a href="https://github.com/muriarty1893/kara-kapli">GitHub</a>.</li>
-    </ul>
   </section>
 
-  <section class="edge edge-close" aria-label="İndir">
-    <a class="plate plate-download" data-download href="https://github.com/muriarty1893/kara-kapli/releases/latest/download/HesapDefteri.apk" download>
-      <span class="screws" aria-hidden="true"></span>
-      <span class="plate-word">İndir</span>
-      <span class="plate-meta" data-meta>Android · ücretsiz</span>
-    </a>
-    <p class="edge-note">Fişler ve ekstreler bilgi amaçlıdır, fatura yerine geçmez.</p>
+  <section class="trust" id="gizlilik" aria-labelledby="gizlilik-baslik">
+    <div class="wrap">
+      <header class="head head-light">
+        <span class="badge badge-light"><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg></span>
+        <h2 id="gizlilik-baslik">Bilgileriniz telefonunuzda kalır.</h2>
+      </header>
+      <ul class="facts">
+        <li><svg class="ic" aria-hidden="true"><use href="#i-user-x"/></svg><p><strong>Hesap açmak yok.</strong> E-posta, şifre, üyelik istemez.</p></li>
+        <li><svg class="ic" aria-hidden="true"><use href="#i-wifi-off"/></svg><p><strong>İnternet gerekmez.</strong> Uygulama internete yalnızca yeni sürüm var mı diye bakmak için bağlanır.</p></li>
+        <li><svg class="ic" aria-hidden="true"><use href="#i-phone"/></svg><p><strong>Yedek sizde.</strong> Telefonun kendi Google yedeğine girer; isterseniz yedek dosyası da alırsınız.</p></li>
+        <li><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg><p><strong>Kaynak kodu açık.</strong> Ne yaptığı herkesin görebileceği yerde: <a href="https://github.com/muriarty1893/kara-kapli">GitHub</a>.</p></li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="section" id="sss" aria-labelledby="sss-baslik">
+    <div class="wrap wrap-narrow">
+      <header class="head">
+        <h2 id="sss-baslik">Sık sorulanlar</h2>
+      </header>
+      <div class="faq">
+        <details>
+          <summary>Play Store'da var mı?<svg class="ic" aria-hidden="true"><use href="#i-down"/></svg></summary>
+          <p>Hayır. Dosyayı bu sayfadan indirip kurarsınız; bir kere yapılır. Yeni sürüm çıkınca uygulama kendisi "Yeni sürüm var" der.</p>
+        </details>
+        <details>
+          <summary>Telefon "Uygulama taranmadı" diyor. Ne yapayım?<svg class="ic" aria-hidden="true"><use href="#i-down"/></svg></summary>
+          <p><strong>Yine de yükle</strong> deyin. Uygulamanın kaynak kodu açıktır, ne yaptığını herkes <a href="https://github.com/muriarty1893/kara-kapli">GitHub</a>'da görebilir.</p>
+        </details>
+        <details>
+          <summary>iPhone'da çalışır mı?<svg class="ic" aria-hidden="true"><use href="#i-down"/></svg></summary>
+          <p>Hayır. Yalnızca Android telefonlarda çalışır, Android 7 ve üstü.</p>
+        </details>
+        <details>
+          <summary>Ücretli mi?<svg class="ic" aria-hidden="true"><use href="#i-down"/></svg></summary>
+          <p>Hayır. Ücretsiz ve reklamsızdır.</p>
+        </details>
+        <details>
+          <summary>İnternet olmadan çalışır mı?<svg class="ic" aria-hidden="true"><use href="#i-down"/></svg></summary>
+          <p>Evet. Uygulama internete yalnızca yeni sürüm var mı diye bakmak için bağlanır.</p>
+        </details>
+        <details>
+          <summary>Telefonu değiştirirsem kayıtlarım ne olur?<svg class="ic" aria-hidden="true"><use href="#i-down"/></svg></summary>
+          <p>Kayıtlar telefonun kendi Google yedeğine girer. Ayrıca istediğiniz zaman yedek dosyası alıp yeni telefonda geri yükleyebilirsiniz.</p>
+        </details>
+        <details>
+          <summary>Fiş fatura yerine geçer mi?<svg class="ic" aria-hidden="true"><use href="#i-down"/></svg></summary>
+          <p>Hayır. Fişler ve ekstreler bilgi amaçlıdır, fatura yerine geçmez.</p>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <section class="final" aria-labelledby="son-baslik" data-final>
+    <div class="wrap final-box">
+      <img src="/img/icon-192.png" alt="" width="64" height="64">
+      <h2 id="son-baslik">Defteri cebinize koyun.</h2>
+      <p>Ücretsiz. Hesap açmak yok. Bilgileriniz telefonunuzda kalır.</p>
+      <a class="btn btn-download" data-download href="https://github.com/muriarty1893/kara-kapli/releases/latest/download/HesapDefteri.apk" download>
+        <svg class="ic ic-lg" aria-hidden="true"><use href="#i-download"/></svg>
+        <span class="btn-text">
+          <span class="btn-word">Uygulamayı indir</span>
+          <span class="btn-meta" data-meta>Android · ücretsiz</span>
+        </span>
+      </a>
+    </div>
   </section>
 </main>
 
 <footer class="foot">
-  <p>Hesap Defteri · MIT lisanslı açık kaynak · <a href="https://github.com/muriarty1893/kara-kapli/releases">Bütün sürümler</a></p>
+  <div class="wrap foot-row">
+    <p>Hesap Defteri · MIT lisanslı açık kaynak</p>
+    <p><a href="https://github.com/muriarty1893/kara-kapli/releases">Bütün sürümler</a> · <a href="https://github.com/muriarty1893/kara-kapli">Kaynak kodu</a></p>
+  </div>
 </footer>
+
+<!-- On phones, the download button stays at hand once the first one has scrolled away. -->
+<div class="dock" data-dock aria-hidden="true">
+  <a class="btn btn-download btn-block" data-download href="https://github.com/muriarty1893/kara-kapli/releases/latest/download/HesapDefteri.apk" download tabindex="-1">
+    <svg class="ic" aria-hidden="true"><use href="#i-download"/></svg>
+    <span class="btn-word">Uygulamayı indir</span>
+  </a>
+</div>
 </body>
 </html>

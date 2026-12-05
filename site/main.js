@@ -16,13 +16,55 @@
       const version = (rel.name || '').replace(/^Sürüm\s*/i, '');
       plates.forEach((a) => {
         const meta = a.querySelector('[data-meta]');
-        if (meta) meta.innerHTML = `Android · ${mb} MB<br>Sürüm ${version}`;
+        if (meta) meta.textContent = `Android · ${mb} MB · Sürüm ${version}`;
         a.setAttribute('aria-label', `Hesap Defteri'ni indir, Android, ${mb} MB, sürüm ${version}`);
       });
     })
     .catch(() => {
       /* The plates keep their plain label and still download. */
     });
+
+  /* ── Screenshots: the two buttons move the row by one screen ── */
+  const shots = document.querySelector('[data-shots]');
+  const prev = document.querySelector('[data-shots-prev]');
+  const next = document.querySelector('[data-shots-next]');
+  if (shots && prev && next) {
+    const step = () => {
+      const item = shots.querySelector('li');
+      const gap = parseFloat(getComputedStyle(shots).columnGap) || 0;
+      return item ? item.getBoundingClientRect().width + gap : shots.clientWidth;
+    };
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const go = (dir) => shots.scrollBy({ left: dir * step(), behavior: reduce.matches ? 'auto' : 'smooth' });
+    const edges = () => {
+      prev.disabled = shots.scrollLeft <= 2;
+      next.disabled = shots.scrollLeft + shots.clientWidth >= shots.scrollWidth - 2;
+    };
+    prev.addEventListener('click', () => go(-1));
+    next.addEventListener('click', () => go(1));
+    shots.addEventListener('scroll', edges, { passive: true });
+    window.addEventListener('resize', edges);
+    edges();
+  }
+
+  /* ── Phones: a download button docked at the bottom once the hero's has scrolled away,
+        and out of the way again where the closing button is on screen ── */
+  const dock = document.querySelector('[data-dock]');
+  const heroCta = document.querySelector('[data-hero-cta]');
+  const finalBox = document.querySelector('[data-final]');
+  if (dock && heroCta && finalBox && 'IntersectionObserver' in window) {
+    let heroSeen = true;
+    let finalSeen = false;
+    const dockLink = dock.querySelector('a');
+    const update = () => {
+      const show = !heroSeen && !finalSeen;
+      dock.toggleAttribute('data-shown', show);
+      dock.setAttribute('aria-hidden', String(!show));
+      if (dockLink) dockLink.tabIndex = show ? 0 : -1;
+    };
+    new IntersectionObserver(([e]) => { heroSeen = e.isIntersecting; update(); }).observe(heroCta);
+    new IntersectionObserver(([e]) => { finalSeen = e.isIntersecting; update(); }).observe(finalBox);
+  }
 
   /* ── Try the handwritten receipt: the app's own form, written on with a finger ── */
   const paper = document.querySelector('[data-paper]');

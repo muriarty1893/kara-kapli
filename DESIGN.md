@@ -1,6 +1,6 @@
 ---
 name: Hesap Defteri
-description: A shop's ledger and receipt pad on the phone, drawn as enamel street plates on a shop counter.
+description: A shop's ledger and receipt pad on the phone. The app is drawn as enamel street plates; its download site is a plain, Swiss-minimal page built around one green download button.
 colors:
   cobalt: "#1d3c8f"
   cobalt-deep: "#132b6b"
@@ -19,12 +19,8 @@ colors:
   ink: "#101a30"
   ink-2: "#34405a"
   ink-3: "#56627c"
-  ink-3-counter: "#4b5772"
   plate: "#ffffff"
   ground: "#edf1f7"
-  wall: "#e2e8f2"
-  counter: "#c9d2e0"
-  counter-deep: "#b7c2d4"
   rule: "#cbd4e3"
   rule-strong: "#9aa8c0"
   bezel: "#0c1322"
@@ -41,18 +37,22 @@ colors:
   night-red: "#ff9a90"
   night-red-fill: "#c22f24"
   night-mustard: "#f2b544"
+  site-cobalt: "#1d3c8f"
+  site-cobalt-ink: "#162f73"
+  site-cobalt-tint: "#e8edf8"
+  site-green: "#15803d"
+  site-green-press: "#116b33"
+  site-green-tint: "#e7f4ec"
+  site-red: "#b42318"
+  site-red-tint: "#fbeceb"
+  site-bg: "#f8fafc"
+  site-surface: "#ffffff"
+  site-ink: "#0f172a"
+  site-ink-2: "#334155"
+  site-ink-3: "#5b6b82"
+  site-line: "#dbe2ec"
+  site-muted: "#eef2f7"
 typography:
-  display:
-    fontFamily: "Barlow Condensed, Barlow, sans-serif"
-    fontSize: "clamp(2.6rem, 9.5vw, 5.4rem)"
-    fontWeight: 700
-    lineHeight: 1.02
-    letterSpacing: "0.005em"
-  headline:
-    fontFamily: "Barlow Condensed, Barlow, sans-serif"
-    fontSize: "clamp(2.2rem, 6vw, 3.4rem)"
-    fontWeight: 700
-    lineHeight: 1.02
   app-display:
     fontFamily: "Barlow, sans-serif"
     fontSize: "44px"
@@ -75,18 +75,6 @@ typography:
     fontWeight: 700
     lineHeight: "26px"
     letterSpacing: "0.8px"
-  plate-word:
-    fontFamily: "Barlow Condensed, sans-serif"
-    fontSize: "clamp(2.6rem, 10vw, 3.4rem)"
-    fontWeight: 700
-    lineHeight: 1
-    letterSpacing: "0.02em"
-  body:
-    fontFamily: "Barlow, system-ui, sans-serif"
-    fontSize: "1.1875rem"
-    fontWeight: 400
-    lineHeight: 1.5
-    fontFeature: "tnum"
   app-body:
     fontFamily: "Barlow, sans-serif"
     fontSize: "18px"
@@ -109,17 +97,48 @@ typography:
     fontWeight: 600
     lineHeight: "17px"
     letterSpacing: "0.8px"
-  handwriting:
-    fontFamily: "Caveat, cursive"
+  site-display:
+    fontFamily: "Atkinson Next, system-ui, sans-serif"
+    fontSize: "clamp(38px, 9vw, 64px)"
+    fontWeight: 800
+    lineHeight: 1.15
+    letterSpacing: "-0.02em"
+  site-headline:
+    fontFamily: "Atkinson Next, system-ui, sans-serif"
+    fontSize: "clamp(30px, 6vw, 42px)"
+    fontWeight: 800
+    lineHeight: 1.15
+  site-title:
+    fontFamily: "Atkinson Next, system-ui, sans-serif"
     fontSize: "21px"
-    fontWeight: 600
+    fontWeight: 800
+    lineHeight: 1.15
+  site-body:
+    fontFamily: "Atkinson Next, system-ui, sans-serif"
+    fontSize: "18px"
+    fontWeight: 400
+    lineHeight: 1.6
+  site-lede:
+    fontFamily: "Atkinson Next, system-ui, sans-serif"
+    fontSize: "20px"
+    fontWeight: 400
+    lineHeight: 1.6
+  site-button:
+    fontFamily: "Atkinson Next, system-ui, sans-serif"
+    fontSize: "20px"
+    fontWeight: 800
+    lineHeight: 1.2
 rounded:
-  paper: "3px"
   tag: "8px"
   sm: "10px"
   house-no: "12px"
   plate: "14px"
   dialog: "28px"
+  site-button: "12px"
+  site-download: "14px"
+  site-card: "16px"
+  site-final: "24px"
+  site-device: "40px"
 spacing:
   s1: "4px"
   s2: "8px"
@@ -128,26 +147,14 @@ spacing:
   s5: "24px"
   s6: "32px"
   s7: "48px"
-  gutter: "clamp(16px, 4vw, 40px)"
-  section: "clamp(56px, 10vw, 112px)"
+  site-s1: "8px"
+  site-s2: "16px"
+  site-s3: "24px"
+  site-s4: "32px"
+  site-s5: "48px"
+  site-s6: "72px"
+  site-s7: "104px"
 components:
-  plate-download:
-    backgroundColor: "{colors.green}"
-    textColor: "{colors.plate}"
-    typography: "{typography.plate-word}"
-    rounded: "{rounded.plate}"
-    padding: "16px 26px"
-  plate-sign:
-    backgroundColor: "{colors.cobalt}"
-    textColor: "{colors.plate}"
-    rounded: "{rounded.plate}"
-    padding: "26px clamp(22px, 5vw, 40px)"
-  house-no:
-    backgroundColor: "{colors.cobalt}"
-    textColor: "{colors.plate}"
-    rounded: "{rounded.house-no}"
-    width: "76px"
-    height: "64px"
   button-primary:
     backgroundColor: "{colors.cobalt}"
     textColor: "{colors.plate}"
@@ -173,12 +180,6 @@ components:
     typography: "{typography.label}"
     rounded: "{rounded.plate}"
     height: "56px"
-  tool-button:
-    backgroundColor: "{colors.plate}"
-    textColor: "{colors.cobalt}"
-    rounded: "{rounded.house-no}"
-    padding: "0 20px"
-    height: "48px"
   input:
     backgroundColor: "{colors.plate}"
     textColor: "{colors.ink}"
@@ -196,178 +197,161 @@ components:
     textColor: "{colors.ink}"
     rounded: "{rounded.tag}"
     padding: "3px 12px"
-  sample-tag:
-    backgroundColor: "{colors.plate}"
-    textColor: "{colors.ink}"
-    rounded: "{rounded.tag}"
-    padding: "6px 10px"
-  paper:
-    backgroundColor: "{colors.plate}"
-    textColor: "{colors.ink}"
-    rounded: "{rounded.paper}"
-    padding: "30px clamp(18px, 5vw, 40px) 26px"
+  site-download:
+    backgroundColor: "{colors.site-green}"
+    textColor: "{colors.site-surface}"
+    typography: "{typography.site-button}"
+    rounded: "{rounded.site-download}"
+    padding: "12px 26px 12px 20px"
+    height: "64px"
+  site-button:
+    backgroundColor: "{colors.site-cobalt}"
+    textColor: "{colors.site-surface}"
+    rounded: "{rounded.site-button}"
+    padding: "10px 20px"
+    height: "48px"
+  site-card:
+    backgroundColor: "{colors.site-bg}"
+    textColor: "{colors.site-ink}"
+    rounded: "{rounded.site-card}"
+    padding: "24px"
+  site-icon-badge:
+    backgroundColor: "{colors.site-cobalt-tint}"
+    textColor: "{colors.site-cobalt}"
+    rounded: "12px"
+    width: "48px"
+    height: "48px"
+  site-step-no:
+    backgroundColor: "{colors.site-cobalt}"
+    textColor: "{colors.site-surface}"
+    rounded: "50%"
+    width: "44px"
+    height: "44px"
 ---
 
 # Design System: Hesap Defteri
 
 ## Overview
 
-**Creative North Star: "The Enamel Plates on the Shop Counter"**
+Two surfaces, two jobs, one palette.
 
-One world spans two surfaces. The native app (React Native, `mobile/src/ui/theme.ts` and `components.tsx`) is the enamel street- and door-number plate: a cobalt shell, white plates with an inset keyline, colour used only to say what money is doing. The download site (`site/`) is the same world seen from above: a blue-grey laminate counter with the app's objects lying on it, a black ledger, a receipt pad written in blue ballpoint, enamel plates with white rims and screw heads, all lit from overhead so each object casts a soft shadow on the counter.
+**The app** (React Native, `mobile/src/ui/theme.ts` and `components.tsx`) is the enamel street- and door-number plate: a cobalt shell, white plates with an inset keyline, colour used only to say what money is doing. Light is the shop counter in daylight; the dark scheme is the same plates at night, with the same jobs per colour. Density is low and type is large, sized for an older reader with thick fingers: 56px buttons, 18px body text, and the app honours the phone's font scale plus its own 1.17x "Çok büyük" setting.
 
-Light is the shop counter in daylight; the app's dark scheme is the same plates at night, with the same jobs per colour. The site is light-only (`color-scheme: light`): it is opened on a phone in a daylit shop, from a WhatsApp link. Density is low and type is large, sized for an older reader with thick fingers: 56px buttons in the app, 48px controls on the site, 18-19px body text, and the app honours the phone's font scale plus its own 1.17x "Çok büyük" setting.
-
-Objects are things a shopkeeper owns, never abstract cards. A list of features is a printed receipt; install steps hang on house-number plates; the privacy promise is a sign with a printed notice under it; screenshots are phones lying on the counter.
+**The download site** (`site/`, static HTML/CSS/JS on Vercel) is Swiss-minimal and flat: one highly legible typeface, a strict single column on phones and a 12-column feel on desktop, generous white space, flat cards with hairline borders and soft neutral shadows. It follows an app-store landing order: hero with a phone and the download button, features with icons, a screenshot row, the try-it receipt, three install steps, the privacy promise, questions, and a closing download box. It is light-only: it is opened on a phone in a daylit shop, from a WhatsApp link.
 
 **Key Characteristics:**
-- Cobalt shell, pine green for money in, signal red for borç and money out, mustard for due and credit; nothing else carries colour.
-- Barlow for reading, Barlow Condensed for anything painted on a plate.
-- Physical objects with a single overhead light: soft, downward, neutral shadows.
-- Enamel plate grammar: 14px corners, white rim or inset keyline, optional four screw heads.
-- Large, slow, plain: big type, big targets, one action per plate.
+- The same colour jobs on both surfaces: cobalt is the brand and links, green is money in and (on the site) the download action, red is borç and money out.
+- App: Barlow for reading, Barlow Condensed for anything painted on a plate. Site: Atkinson Hyperlegible Next for everything; Barlow only inside the app's own receipt form shown on the site.
+- Big, plain and slow: large type, 44-64px targets, one action per screen region.
 
 ## Colors
 
-A small enamel-paint palette on cool blue-grey neutrals, where each hue has exactly one meaning.
-
-### Primary
-- **Enamel Cobalt** (cobalt): the shell. App top bars, primary buttons, the site's counter front edge, sign plates, house-number plates, links, focus caret and text selection. Its deeper shade (cobalt-deep) is headings on light ground, the plate fill in the app, the front edge's inset lip and the footer. Cobalt Ink (cobalt-ink) is cobalt as text on white.
-
-### Secondary
-- **Pine Green** (green): money in, paid, and the download plate. The İNDİR plate is the only green object on the site; the receipt's total is green because it is a sum of what you keep. Green Tint fills quiet "in" chips and banners in the app.
-
-### Tertiary
-- **Signal Red** (red): borç, money out, delete. On the site it appears only as ink: the ledger's ribbon, the red note and arrow on the receipt pad. Never a call to action.
-- **Mustard** (mustard): due soon and credit (veresiye). Also the site's keyboard focus ring, the one place it is used outside money meaning, chosen because it reads against cobalt, green and the counter alike. Mustard Ink carries mustard as text on light ground.
-
-### Neutral
-- **Ledger Black** (ink): primary text and the closed ledger; ink-2 secondary text; ink-3 tertiary text. On the counter the site darkens ink-3 (ink-3-counter) so small text stays legible on grey laminate.
-- **Enamel White** (plate): plates, paper, receipts, plate rims and screw heads.
-- **Counter Laminate** (counter): the site's ground, overlaid with a faint fractal-noise fleck; counter-deep is its shade. **Wall** (wall) is the strip behind the counter carrying the name plate. The app's daylight **Ground** is a paler cousin.
-- **Rules** (rule, rule-strong): hairlines and the dashed tear lines between receipt rows.
-- **Phone Bezel** (bezel): the black glass around every screenshot, identical to the app's night ground.
-- **Ballpoint Blue** (pen): handwriting on paper only, never UI.
+### App palette
+- **Enamel Cobalt** (cobalt): the shell. Top bars, primary buttons, house-number plates, links, focus caret. Its deeper shade (cobalt-deep) is headings on light ground and the plate fill; Cobalt Ink (cobalt-ink) is cobalt as text on white.
+- **Pine Green** (green): money in, paid. Green Tint fills quiet "in" chips and banners.
+- **Signal Red** (red): borç, money out, delete. Never decoration.
+- **Mustard** (mustard): due soon and credit (veresiye). Mustard Ink carries it as text on light ground.
+- **Neutrals:** ink, ink-2, ink-3 for text; plate (white); ground (the pale daylight background); rule and rule-strong for hairlines; bezel for the night ground.
+- **Ballpoint Blue** (pen): handwriting on the receipt only, never UI.
 
 ### Night (app only)
 The night tokens keep every job and change only luminance: plates darken to night-plate on night-ground, text inverts to night-ink, cobalt deepens for fills and lifts to night-cobalt-ink for text, and green, red and mustard split into a light text tone and a saturated fill tone (night-green / night-green-fill, night-red / night-red-fill) so white-on-fill buttons keep their contrast.
 
-### Named Rules
-**The One Job Rule.** Each hue has one meaning: cobalt is the shell, green is money in, red is money out, mustard is due. A colour is never borrowed for decoration; if a thing is not about money, it is cobalt or neutral.
+### Site palette
+Slate neutrals with the app's three meaning colours, tuned for WCAG AA on white.
+- **Cobalt** (site-cobalt, site-cobalt-ink for hover and text, site-cobalt-tint for icon badges and the eyebrow pill): links, the "Kalemi al" button, step numbers, the privacy band.
+- **Download Green** (site-green, site-green-press on hover): the download button and the small header button, nothing else except the tick marks in the hero list and the Tahsilat icon. White on it is 5.0:1.
+- **Borç Red** (site-red, site-red-tint): only the Veresiye icon badge.
+- **Neutrals:** site-bg (page), site-surface (bands and cards on bands), site-ink / site-ink-2 / site-ink-3 (text; ink-3 is 5.2:1 on the page), site-line (hairlines), site-muted (nav hover).
 
-**The Single Green Plate Rule.** On a persuasion surface the green plate is the download action and appears once per viewport (the hero front edge, repeated only at the closing edge).
+### Named Rules
+**The One Job Rule.** Each hue has one meaning: cobalt is the brand, green is money in (and on the site the download), red is money out. A colour is never borrowed for decoration.
+
+**The One Green Button Rule.** On the site, green means "download". The large green button appears in the hero, after the install steps and in the closing box; on phones a docked copy takes over once the hero's button has scrolled away, and the header's small button hides while the dock shows, so there is never more than one in view.
 
 ## Typography
 
-**Display Font:** Barlow Condensed (with Barlow, sans-serif)
-**Body Font:** Barlow (with system-ui, sans-serif)
-**Handwriting:** Caveat, only for ink on paper
+### App
+**Display/Body:** Barlow; **Plate lettering:** Barlow Condensed. Display (Barlow 600, 44/50) is the big balance figure; headline 34/40 and 26/32; title and section (Condensed 700, 24/28 and 21/26, +0.6-0.8px tracking) for screen titles; body 18/26; label (600, 18/22) for buttons; amount (600, 20/25, tabular) for money; tag (Condensed 600, 14/17) for small status tags.
 
-**Character:** A grotesque cut from road signs and plate lettering. Condensed 700 is the paint on the plate; regular Barlow is the printed word under it. Figures are tabular everywhere money appears.
+**The Paint and Print Rule.** Condensed is for what is painted on a plate or a heading; regular Barlow is for everything read in sentences.
 
-### Hierarchy
-- **Display** (Condensed 700, clamp 2.6-5.4rem, 1.02): the site's one headline, cobalt-deep, balanced, max 13ch on phones. The app's display (Barlow 600, 44/50) is the big balance figure.
-- **Headline** (Condensed 700, clamp 2.2-3.4rem, 1.02): site section titles. In the app, Barlow 600 at 34/40 and 26/32.
-- **Title / Section** (Condensed 700, 24/28 and 21/26, +0.6-0.8px tracking): screen titles and section heads painted as plate lettering.
-- **Plate word** (Condensed 700 uppercase, clamp 2.6-3.4rem, +0.02em): the single word on an action plate (İNDİR).
-- **Body** (Barlow 400, 1.1875rem / 1.5 on the site; 18/26 in the app): all reading text, measure 46-68ch.
-- **Label** (Barlow 600, 18/22): button and control text, sentence case.
-- **Amount** (Barlow 600, 20/25, tabular): money figures in lists.
-- **Tag** (Condensed 600, 14/17, +0.8px): small status tags in the app.
-- **Handwriting** (Caveat 600, 21px): what a person wrote on the receipt pad, in pen blue or red.
+### Site
+**Font:** Atkinson Hyperlegible Next (SIL OFL), self-hosted as one variable file per script (latin, latin-ext; weights 200-800). It was drawn for readers with low vision, its letters are hard to confuse, and latin-ext carries ç ğ ı İ ö ş ü and ₺.
+- **Display** (800, clamp 38-64px, 1.15, -0.02em): the one hero headline.
+- **Headline** (800, clamp 30-42px): section titles.
+- **Title** (800, 20-22px): feature, step and question titles.
+- **Lede** (400, 20px / 1.6, max 34ch) and **Body** (400, 18px / 1.6; 17px inside cards).
+- **Button** (800, 20px) with a 14px meta line under it ("Android · 67 MB · Sürüm 1.6.1").
+- Headings use `text-wrap: balance`, paragraphs `text-wrap: pretty`.
 
-### Named Rules
-**The Paint and Print Rule.** Condensed is for what is painted on a plate or a heading; regular Barlow is for everything read in sentences. Never set paragraphs in Condensed, never set a plate word in regular.
-
-**The Tabular Money Rule.** Every amount uses tabular figures so columns of lira line up like a ledger.
+**The Tabular Money Rule.** Every amount in the app uses tabular figures so columns of lira line up like a ledger.
 
 ## Layout
 
-The app is a single column of plates on ground, 16px side padding, rows of at least 72px, spacing on a 4px scale (4, 8, 12, 16, 24, 32, 48). Controls are 56px tall (48 compact, 44 dense); touch targets never drop below 44px.
+**App:** a single column of plates on ground, 16px side padding, rows of at least 72px, spacing on a 4px scale (4, 8, 12, 16, 24, 32, 48). Controls are 56px tall (48 compact, 44 dense); touch targets never drop below 44px.
 
-The site is a counter top. On phones (390 wide) the headline sits at the top, the counter below it holds the ledger, receipt pad and phone as absolutely placed, slightly rotated objects, and the cobalt front edge carrying the download plate closes the first viewport. Side gutters are clamp(16px, 4vw, 40px); sections are separated by clamp(56px, 10vw, 112px). From 760px the objects take fixed widths and the wall nav appears; from 1000px the headline runs the full width, the hero objects grow on clamp-based widths and overlap along the counter (ledger from 10%, receipt pad from 27%, phone from 50%, sample tag at right 9%), and the front edge lays the plate and its note side by side; from 1100px the sections lie as papers side by side in a two-column grid of up to 590px each, and the screenshot row becomes five phones laid along the counter with a 22px gap and no overlap, tilted alternately -4° and 4° (the middle one -2°) with small vertical offsets, each name tag centred under its phone. Below that, screenshots are a horizontal scroll-snap row.
+**Site:** mobile first, content width 1120px, side padding 20px (32px from 560px). Sections are 72px apart (site-s6); the hero and closing box get 104px. Breakpoints:
+- **< 560px:** one column. Feature cards are compact rows (icon left, title and text right). The phone sits under the hero copy. A docked download bar slides up at the bottom.
+- **≥ 560px:** features in two columns of stacked cards.
+- **≥ 760px:** the header nav appears; screenshot pager buttons appear; install steps go to three columns; privacy facts to two; the dock is gone.
+- **≥ 1000px:** the hero splits 1.15 : 0.85 (copy left, phone right); features run four across; the try-it section puts its heading and tools (sticky) beside the receipt.
+- The screenshot row scrolls sideways (scroll-snap) at every width, aligned to the content edge, 240px per phone.
 
 ## Elevation & Depth
 
-Both surfaces use real shadow, because everything is an object under a light. The light is overhead: shadows fall straight down (no x offset), neutral blue-black (rgb 10,13,20 on the site; ink in the app light scheme, black at night), always two layers, a soft wide one and a tight contact one. Heavier objects cast deeper shadows: the phone more than the ledger, the ledger more than paper. Plates carry their depth in the app via Android elevation 3 (1 for quiet plates and lists).
+**App:** plates carry depth through Android elevation 3 (1 for quiet plates and lists), with a neutral downward shadow (offset 0 4, radius 10, opacity .25).
 
-### Shadow Vocabulary
-- **Paper** (`0 16px 26px rgba(10,13,20,.22), 0 2px 4px rgba(10,13,20,.18)`): receipts, notices, the writable sheet.
-- **Plate** (`0 8px 16px rgba(0,0,0,.3), 0 2px 3px rgba(0,0,0,.25)`): enamel plates on the cobalt edge; house numbers use the same at 14px blur.
-- **Ledger** (`0 14px 22px rgba(10,13,20,.34), 0 3px 6px rgba(10,13,20,.3)`): the black ledger.
-- **Tag** (`0 6px 10px rgba(10,13,20,.22)`): small paper tags lying on the counter, such as the sample-data tag.
-- **Phone** (`0 22px 34px rgba(10,13,20,.42), 0 4px 8px rgba(10,13,20,.3)`): the phone on the counter; screenshots use 16px/24px at .32.
-- **App plate** (offset 0 4, radius 10, opacity .25; elevation 3): every app plate and filled button.
-
-### Named Rules
-**The Overhead Light Rule.** Shadows fall straight down and are never coloured. Lifting an object (hover) lengthens its shadow and raises it 1-2px; pressing it shortens the shadow and sinks it 1px.
+**Site:** flat first. Cards and steps sit on hairline borders with no shadow. Two soft neutral shadows only:
+- **Shadow** (`0 1px 2px rgba(15,23,42,.06), 0 8px 24px rgba(15,23,42,.06)`): screenshots and the closing box.
+- **Lift** (`0 2px 4px rgba(15,23,42,.08), 0 16px 40px rgba(15,23,42,.12)`): the hero phone and the writable receipt.
+- The download button carries a faint green glow under it (`0 6px 18px rgba(21,128,61,.28)`), the one coloured shadow, reserved for the one action.
 
 ## Shapes
 
-Enamel plates have 14px corners (radius plate) and a white edge: on the site a 3px solid white rim, in the app a 1.5px white inset keyline 4px in from the edge. Mounted plates show four screw heads (6px translucent-white dots) at the corners. House-number plates are 12px; inputs 10px; dialogs 28px; chips are full pills. Paper is almost square-cornered (3px) and lies a degree off true (rotations of -0.6° to 4°); the receipt's top edge is scalloped where it was torn from the roll. The ledger is a rounded book with a darker spine and a red ribbon.
+**App:** enamel plates have 14px corners and a 1.5px white inset keyline 4px in from the edge; mounted plates may show four screw heads. House-number plates 12px; inputs 10px; dialogs 28px; chips are full pills.
+
+**Site:** buttons 12px, the download button 14px, cards and questions 16px, the closing box 24px, phone frames 40px outer / 30px screen, screenshots 24px with a 6px bezel, step numbers and pager buttons are circles, the eyebrow is a pill.
 
 ## Components
 
-### Buttons
-Tactile enamel: a plate you press.
-- **Shape:** plate corners (14px), 56px tall in the app, 48px tools on the site (12px corners).
-- **Primary:** cobalt fill, white label, white inset keyline, elevation 3 (1 when pressed). Green and red variants are the same plate in pine green and signal red, used only when the action is money in or money out.
-- **Outline / Text / Danger:** white plate with a 2px cobalt (or red) border and cobalt-ink text; text buttons are bare.
-- **Site tools:** white with a 2px cobalt border and cobalt text; the pen toggle inverts to filled cobalt when off. Hover lifts 1px; disabled is 45% opacity.
-- **Focus:** 3px mustard outline, 3px offset.
+### App
+- **Buttons:** tactile enamel, 56px, plate corners. Primary is cobalt with a white label and keyline; green and red variants only for money in and money out. Outline is white with a 2px cobalt (or red) border.
+- **Chips:** 48px pills, 2px border; compact 40px.
+- **Plate containers:** rounded 14px, plate or cobalt-deep/green/red fill, inset keyline, elevation 3. No generic cards.
+- **Inputs:** 56px, 2px border, 10px corners; focus turns the border cobalt, error red.
+- **Navigation:** a cobalt top bar (64px) with white titles in plate lettering.
 
-### Download Plate (signature)
-The pine-green enamel plate with a 3px white rim and four screws, carrying İNDİR in condensed uppercase on the left and Android, size and version on the right in a pale green. It sits on the cobalt front edge of the counter. Hover lifts 2px, lightens the green slightly and lengthens the shadow; active sinks 1px.
+### Site
+- **Download button (signature):** green, 64px tall (56px in the dock), download icon at 28px, "Uygulamayı indir" over a meta line filled from the GitHub API (it falls back to "Android · ücretsiz"). Every copy links to the fixed-name APK (`releases/latest/download/HesapDefteri.apk`), so it works without the API. Hover darkens to site-green-press and deepens the glow; active sinks 1px.
+- **Header:** sticky, translucent site-bg with blur and a hairline under it; app icon and name left, text nav (≥760px), small green "İndir" right.
+- **Eyebrow pill:** cobalt-tint fill, cobalt-ink text, 15px bold.
+- **Tick list:** 2x2 grid of short promises, each with a green check icon.
+- **Feature card:** site-bg on the white band, 1px site-line border, 48px icon badge (cobalt tint; red tint for Veresiye, green tint for Tahsilat), title and text. Hover (pointer devices) darkens the border only.
+- **Screenshot row:** phones in a 6px bezel with captions under them; 48px round prev/next buttons (disabled at the ends) from 760px; keyboard focusable.
+- **Try-it receipt:** the app's own form (`img/fis-form.svg`, Barlow) on a white sheet with the lift shadow; "Kalemi al" toggles writing (a 3px cobalt outline shows it is on), 48px ink-dot radios, ghost buttons for Geri al and Temizle; a dark hint sits on the sheet until the pen is taken.
+- **Install steps:** white cards with a 44px cobalt number circle, title and text, followed by a download button and the update note.
+- **Privacy band:** full-width cobalt section, white heading, four translucent-white fact cards with light icons.
+- **Questions:** native `<details>` cards, 60px summary rows with a chevron that turns when open.
+- **Closing box:** centred white card with the app icon, heading, one line and the download button.
+- **Dock (phones):** fixed bottom bar with a full-width download button, safe-area padded, shown only while neither the hero's button nor the closing box is on screen.
+- **Icons:** Lucide (ISC), inline SVG sprite, 22px at 2px stroke, `currentColor`, always `aria-hidden` next to a text label. No emoji.
 
-### Chips
-- **Style:** 48px pills, 2px border, white plate; selected chips fill with the plate tone. Compact chips are 40px with a 1.5px border.
-
-### Cards / Containers
-There are no generic cards. Containers are named objects:
-- **Plate** (app): rounded 14px, plate or cobalt-deep/green/red fill, inset keyline, optional screws, elevation 3.
-- **Paper** (site): white, 3px corners, a slight rotation, the paper shadow, dashed rule-strong separators between rows, a 2px ink rule above totals.
-- **Sign plate** (site): cobalt plate with white rim and screws holding a white heading, with a printed paper notice laid under it.
-
-### Inputs / Fields
-- **Style:** 56px tall, 2px border, 10px corners, white plate, 16px horizontal padding.
-- **Focus:** the rule-strong border shifts to cobalt (night-cobalt-ink at night).
-- **Error:** the border turns signal red.
-
-### Navigation
-App: a cobalt top bar (64px) with white titles in plate lettering. Site: the wall strip, pale blue-grey with a strong bottom rule, holding the app icon and the name in condensed cobalt-deep; the text nav (Barlow 600, ink-2, underline on hover) appears from 760px.
-
-### House-Number Plate
-A 76 x 64 cobalt plate with a white 3px rim and 12px corners carrying a step number in condensed 700. Used for ordered steps.
-
-### Phone on the Counter
-Screenshots sit in an 8px black bezel at 22px corners with the phone shadow; on the hero the phone is rotated about 3°. A white tag with a 2px ink border names what each screen shows.
-
-### Sample-Data Tag
-A white paper tag with a 2px ink border and 8px corners, bold ink text at 1.35 line height, the small tag shadow, and a slight tilt. On phones it is a small tag tilted -4° on the phone's corner reading "Örnek veriler". From 1000px it becomes a larger tag lying beside the phone at right 9%, tilted 5°, with a second line in ink-2 ("Ekrandaki isimler ve tutarlar örnektir.").
-
-**The Sample Label Rule.** Any app screen shown outside the app shows sample data and carries a visible sample label next to it, written on paper (a tag), never hidden in small print or alt text.
-
-### Hero Receipt Pad
-The receipt pad on the counter is a link to the writable sheet. Its printed form is filled in pen blue. A note in red ink ("Siz de yazın") and a hand-drawn red arrow (1.6px round-capped stroke) point the reader to it. Red ink is for annotations written on paper. Hover lengthens the pad's drop shadow.
-
-### Writable Receipt Pad
-The app's own receipt form as a sheet of paper that takes handwriting in ballpoint blue, black or red (48px ink-dot radios, cobalt ring when chosen). While writing is on, the sheet carries a 3px cobalt outline.
+**The Sample Label Rule.** Any app screen shown outside the app shows sample data and says so next to it ("Görüntüdeki isimler ve tutarlar örnektir.").
 
 ## Do's and Don'ts
 
 ### Do:
-- **Do** give every colour one job: cobalt shell, green money in, red money out and borç, mustard due and credit.
-- **Do** draw containers as objects a shopkeeper owns (plate, receipt, ledger, notice, phone) with 14px plate corners and a white rim or inset keyline.
-- **Do** light everything from directly above: two-layer, neutral, downward shadows (see Elevation), heavier objects casting deeper ones.
-- **Do** set painted words in Barlow Condensed 700 and reading text in Barlow at 18px or more, with tabular figures for money.
-- **Do** keep targets at 48px or more (56px for app buttons) and keep the 3px mustard focus ring.
-- **Do** keep handwriting (Caveat, pen blue, red for annotations) on paper only.
-- **Do** put a visible paper sample label beside any app screen that shows sample data.
-- **Do** keep the site light-only; carry the app's night scheme only inside the app.
+- **Do** give every colour one job: cobalt brand, green money in (and download on the site), red money out and borç, mustard due and credit (app).
+- **Do** keep reading text at 18px or more (17px inside cards) and targets at 44px or more (48px for site controls, 56px for app buttons).
+- **Do** keep a visible focus ring (3px cobalt outline on the site, white on the cobalt band) and respect `prefers-reduced-motion`.
+- **Do** keep handwriting (pen blue, red for annotations) on paper only.
+- **Do** label sample data next to any screenshot.
+- **Do** keep the site light-only; carry the night scheme only inside the app.
 
 ### Don't:
-- **Don't** use green, red or mustard for decoration or for an action unrelated to money; red is never a call to action.
-- **Don't** use coloured or glowing shadows, or shadows that fall sideways.
-- **Don't** set body text in Condensed, or a plate word in regular Barlow.
-- **Don't** put more than one green download plate in a viewport.
-- **Don't** introduce a generic card grid; a group of facts is a printed notice or a receipt.
+- **Don't** use green or red for decoration, or for an action unrelated to money or downloading.
+- **Don't** show two green download buttons in one view.
+- **Don't** set body text in Barlow Condensed in the app, or bring Barlow back into the site's own text.
+- **Don't** use coloured shadows other than the download button's glow.
+- **Don't** add claims to the site that the app does not back (ratings, user counts, store badges).
