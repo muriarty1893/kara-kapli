@@ -52,7 +52,7 @@ describe('price bumps', () => {
 
 describe('old backups', () => {
   it('restore with an empty catalogue', () => {
-    const v1 = JSON.parse(JSON.stringify({ ...makeBackup({ entries: [], parties: [], cheques: [], categories: [], products: [], accounts: [], stockCounts: [] }, ''), version: 1 }));
+    const v1 = JSON.parse(JSON.stringify({ ...makeBackup({ entries: [], parties: [], cheques: [], categories: [], products: [], accounts: [], stockCounts: [], handwritten: [] }, ''), version: 1 }));
     delete v1.data.products;
     expect(readBackup(v1).data.products).toEqual([]);
   });

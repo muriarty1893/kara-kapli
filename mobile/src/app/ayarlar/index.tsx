@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Text, View } from 'react-native';
 import { makeBackup } from '../../lib/backup';
 import { todayISO } from '../../lib/dates';
+import { DEFAULT_SHOP_NAME } from '../../lib/documents';
 import { shareText } from '../../lib/files';
 import { removeDemo, snapshot, updateSettings, useLedger, wipeEverything } from '../../lib/store';
 import type { TextSize, ThemePref } from '../../lib/types';
@@ -61,7 +62,7 @@ export default function SettingsScreen() {
             onPress={() => router.push('/ayarlar/dukkan')}
             leading={<Disc icon="store-outline" tone="cobalt" />}
             title="Dükkân bilgileri"
-            sub={s.shop.name || 'Ekstre ve fişlerin üstünde görünür'}
+            sub={s.shop.name.trim() || DEFAULT_SHOP_NAME}
             chevron
           />
         </List>

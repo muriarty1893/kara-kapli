@@ -127,6 +127,8 @@ export function Btn(props: {
   big?: boolean;
   accessibilityLabel?: string;
   compact?: boolean;
+  /** dense: a slim tool button for a grid of secondary actions (44 dp, one line that shrinks to fit). */
+  dense?: boolean;
 }) {
   const { c, type } = useTheme();
   const v = props.variant ?? 'primary';
@@ -145,6 +147,7 @@ export function Btn(props: {
       style={({ pressed }) => [
         styles.btn,
         props.compact && styles.btnCompact,
+        props.dense && styles.btnDense,
         props.big && styles.btnBig,
         { backgroundColor: bg, opacity: props.disabled ? 0.45 : 1 },
         border && { borderWidth: 2, borderColor: border },
@@ -155,10 +158,17 @@ export function Btn(props: {
       {filled && <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.btnKeyline]} />}
       {props.icon && (
         <View style={props.big ? [styles.bigSign, { borderColor: 'rgba(255,255,255,0.85)' }] : undefined}>
-          <Icon name={props.icon} size={props.big ? 30 : 22} color={fg} />
+          <Icon name={props.icon} size={props.big ? 30 : props.dense ? 20 : 22} color={fg} />
         </View>
       )}
-      <Text style={[props.big ? type.titleMedium : type.label, { color: fg, textAlign: 'center' }]}>{props.label}</Text>
+      <Text
+        style={[props.big ? type.titleMedium : type.label, { color: fg, textAlign: 'center' }, props.dense && { flexShrink: 1 }]}
+        numberOfLines={props.dense ? 1 : undefined}
+        adjustsFontSizeToFit={props.dense}
+        minimumFontScale={0.8}
+      >
+        {props.label}
+      </Text>
     </Pressable>
   );
 }
@@ -738,6 +748,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   btnCompact: { minHeight: 48, paddingHorizontal: space.s4 },
+  btnDense: { minHeight: 44, paddingHorizontal: space.s2, gap: 6 },
   btnBig: { minHeight: 116, flexDirection: 'column', paddingVertical: space.s4 },
   btnKeyline: { margin: 4, borderRadius: radius.plate - 4, borderWidth: 1.5, borderColor: 'rgba(255,255,255,0.7)' },
   bigSign: { width: 46, height: 46, borderRadius: 23, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },

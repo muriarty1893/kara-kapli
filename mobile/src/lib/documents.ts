@@ -19,13 +19,16 @@ export const NOT_A_TAX_DOCUMENT = 'Bilgi amaçlıdır, mali değeri yoktur. Fatu
 /** Money on documents always shows kuruş: "1.250,00 ₺". */
 export const docTL = (k: Kurus) => formatTL(k, true);
 
+/** The shop's name on every document until another one is typed in Settings. */
+export const DEFAULT_SHOP_NAME = 'İnter Musluk Mahmut';
+
 /** Shop header lines, skipping empty fields. The first line is the shop's name. */
-export function shopLines(shop: ShopInfo, fallbackName: string): string[] {
+export function shopLines(shop: ShopInfo): string[] {
   const t = (s: string) => s.trim();
   const tax = [t(shop.taxOffice) && `${t(shop.taxOffice)} V.D.`, t(shop.taxNumber) && `VKN/TCKN ${t(shop.taxNumber)}`].filter(Boolean).join(' · ');
   const contact = [t(shop.phone) && `Tel ${t(shop.phone)}`, t(shop.fax) && `Faks ${t(shop.fax)}`].filter(Boolean).join(' · ');
   const web = [t(shop.email), t(shop.website)].filter(Boolean).join(' · ');
-  return [t(shop.name) || t(fallbackName), t(shop.address), contact, tax, web].filter((l): l is string => !!l);
+  return [t(shop.name) || DEFAULT_SHOP_NAME, t(shop.address), contact, tax, web].filter((l): l is string => !!l);
 }
 
 /** Short reference printed on a receipt, so both sides can refer to it later. */
@@ -91,7 +94,6 @@ export function buildStatement(opts: {
   entries: Entry[];
   party: Party;
   shop: ShopInfo;
-  ownerName: string;
   from: ISODate | null;
   to: ISODate;
   now?: Date;
@@ -109,7 +111,7 @@ export function buildStatement(opts: {
     balance,
   }));
   return {
-    shop: shopLines(opts.shop, opts.ownerName),
+    shop: shopLines(opts.shop),
     partyName: party.name,
     partyPhone: party.phone,
     partyAddress: party.address ?? '',
@@ -176,7 +178,6 @@ export function buildReceipt(opts: {
   entries: Entry[];
   party: Party | null;
   shop: ShopInfo;
-  ownerName: string;
   unitLabel: (u: NonNullable<Entry['items']>[number]['unit']) => string;
   now?: Date;
 }): ReceiptDoc {
@@ -231,7 +232,7 @@ export function buildReceipt(opts: {
     title: kind === 'satis' ? 'SATIŞ FİŞİ' : kind === 'tahsilat' ? 'TAHSİLAT MAKBUZU' : 'ÖDEME MAKBUZU',
     number: docNumber(e.id),
     date: e.date,
-    shop: shopLines(opts.shop, opts.ownerName),
+    shop: shopLines(opts.shop),
     partyName: party?.name ?? null,
     lines,
     total: e.amount,
@@ -274,7 +275,6 @@ export const CATALOG_OTHER = 'Diğer';
 export function buildCatalog(opts: {
   products: Product[];
   shop: ShopInfo;
-  ownerName: string;
   /** Only this group, or every product when null. */
   group: string | null;
   unitLabel: (u: string) => string;
@@ -293,7 +293,7 @@ export function buildCatalog(opts: {
   const sections = named.map((g) => ({ group: g as string | null, items: sorted(byGroup.get(g)!) }));
   const loose = byGroup.get('');
   if (loose) sections.push({ group: named.length ? CATALOG_OTHER : null, items: sorted(loose) });
-  return { shop: shopLines(opts.shop, opts.ownerName), sections, count: list.length, issuedAt: opts.now ?? new Date() };
+  return { shop: shopLines(opts.shop), sections, count: list.length, issuedAt: opts.now ?? new Date() };
 }
 
 export const catalogNote = (d: Date) => `Fiyatlar ${formatDateNumeric(toISO(d))} tarihlidir, önceden haber verilmeden değişebilir.`;

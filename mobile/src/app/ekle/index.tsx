@@ -39,13 +39,12 @@ export default function AddChooser() {
         <View style={{ gap: space.s3 }}>
           {other('Satış yap', 'Üründen seç, peşin ya da veresiye', 'cart-outline', '/satis')}
           {entry('tahsilat')}
+          {other('Elle fiş yaz', 'Kâğıt fiş gibi parmakla ya da kalemle yazıp gönderin', 'draw', '/elle')}
+          {other('Gönderilen fişler', 'Elle yazıp gönderdiğiniz fişleri açın, tekrar gönderin', 'archive-outline', '/fisler')}
         </View>
       </Section>
-      <Section title="Kasa">
-        <View style={{ gap: space.s3 }}>
-          {entry('gelir')}
-          {entry('gider')}
-        </View>
+      <Section title="Gider">
+        <Choice title="Gider yaz" sub={ENTRY_META.gider.hint} leading={<TypeDisc type="gider" size={52} />} onPress={() => router.replace('/ekle/gider')} />
       </Section>
       <Section title="Veresiye ve borç">
         <View style={{ gap: space.s3 }}>

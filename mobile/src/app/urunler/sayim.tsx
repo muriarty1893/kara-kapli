@@ -15,13 +15,15 @@ import { space, useTheme } from '../../ui/theme';
 /**
  * Counting the shelf product by product (the same list and filter as the product list):
  * one number each, "Kaydet, sonraki" moves on. The way to start stock for many products at once.
+ * With ?id= it counts just that one product (a row tapped in "Stokları düzenle").
  */
 export default function StockWalk() {
-  const { grup, q } = useLocalSearchParams<{ grup?: string; q?: string }>();
+  const { grup, q, id } = useLocalSearchParams<{ grup?: string; q?: string; id?: string }>();
   const L = useLedger();
   const { c, type } = useTheme();
   // The order is fixed when the screen opens, so saving never reshuffles it.
   const [order] = useState<string[]>(() => {
+    if (id) return [id];
     const needle = (q ?? '').toLocaleLowerCase('tr-TR');
     return L.activeProducts
       .filter((p) => !grup || p.group.trim() === grup)
@@ -51,7 +53,7 @@ export default function StockWalk() {
   const unit = unitLabel(product.unit);
 
   const finish = (n: number) => {
-    toast(n > 0 ? `${n} ürünün stoğu kaydedildi.` : 'Stok kaydedilmedi.');
+    toast(n === 0 ? 'Stok kaydedilmedi.' : order.length === 1 ? 'Stok kaydedildi.' : `${n} ürünün stoğu kaydedildi.`);
     goBack();
   };
   const next = (n: number) => {
@@ -72,11 +74,11 @@ export default function StockWalk() {
 
   return (
     <Screen
-      header={<TopBar title={`Stok say ${index + 1} / ${order.length}`} back />}
+      header={<TopBar title={order.length === 1 ? 'Stok' : `Stok say ${index + 1} / ${order.length}`} back />}
       footer={
         <View style={{ flexDirection: 'row', gap: space.s3 }}>
-          <Btn label={last ? 'Bitir' : 'Atla'} variant="outline" style={{ flex: 1 }} onPress={() => next(saved)} />
-          <Btn label={last ? 'Kaydet, bitir' : 'Kaydet, sonraki'} icon={last ? 'check' : 'arrow-right'} style={{ flex: 2 }} disabled={qty === null} onPress={() => void save()} />
+          <Btn label={order.length === 1 ? 'Vazgeç' : last ? 'Bitir' : 'Atla'} variant="outline" style={{ flex: 1 }} onPress={() => (order.length === 1 ? goBack() : next(saved))} />
+          <Btn label={order.length === 1 ? 'Kaydet' : last ? 'Kaydet, bitir' : 'Kaydet, sonraki'} icon={last ? 'check' : 'arrow-right'} style={{ flex: 2 }} disabled={qty === null} onPress={() => void save()} />
         </View>
       }
     >
@@ -87,7 +89,7 @@ export default function StockWalk() {
         </Text>
       </Plate>
       {/* key: a fresh field per product, so its text and selection reset when walking on. */}
-      <Field label={`Rafta kaç ${unit} var?`} hint="Bilmiyorsanız “Atla”ya dokunun; o ürünün stoğu değişmez.">
+      <Field label={`Rafta kaç ${unit} var?`} hint={order.length === 1 ? undefined : 'Bilmiyorsanız “Atla”ya dokunun; o ürünün stoğu değişmez.'}>
         <Input
           key={product.id}
           value={text}

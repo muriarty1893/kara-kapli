@@ -8,7 +8,7 @@ const entry: Entry = {
   id: 'e1', createdAt: 1, updatedAt: 1, deletedAt: null, type: 'veresiye', amount: 123456, date: '2026-12-01',
   categoryId: 'c1', partyId: 'p1', method: null, kdvRate: 20, note: 'çivi, vida', chequeId: null,
 };
-const data: LedgerData = { entries: [entry], parties: [party], cheques: [], categories: [cat], products: [], accounts: [], stockCounts: [] };
+const data: LedgerData = { entries: [entry], parties: [party], cheques: [], categories: [cat], products: [], accounts: [], stockCounts: [], handwritten: [] };
 
 describe('backup', () => {
   it('round-trips through JSON', () => {
@@ -50,6 +50,26 @@ describe('backup stock counts', () => {
 
   it('rejects a count with negative qty', () => {
     const bad = JSON.parse(JSON.stringify(makeBackup({ ...data, stockCounts: [{ ...sc, qty: -1 }] }, '')));
+    expect(() => readBackup(bad)).toThrow(BackupError);
+  });
+});
+
+describe('backup handwritten receipts', () => {
+  const h = { id: 'h1', createdAt: 1, updatedAt: 1, deletedAt: null, date: '2026-12-05', shop: ['İnter Musluk Mahmut'], ink: '1:b!a.!b.12', sentAt: 5 };
+  const withReceipts: LedgerData = { ...data, handwritten: [h] };
+
+  it('round-trips them', () => {
+    expect(readBackup(JSON.parse(JSON.stringify(makeBackup(withReceipts, '')))).data.handwritten).toEqual([h]);
+  });
+
+  it('a version 4 file restores with none', () => {
+    const v4 = JSON.parse(JSON.stringify({ ...makeBackup(withReceipts, ''), version: 4 }));
+    delete v4.data.handwritten;
+    expect(readBackup(v4).data.handwritten).toEqual([]);
+  });
+
+  it('rejects one without its writing', () => {
+    const bad = JSON.parse(JSON.stringify(makeBackup({ ...data, handwritten: [{ ...h, ink: 3 as unknown as string }] }, '')));
     expect(() => readBackup(bad)).toThrow(BackupError);
   });
 });

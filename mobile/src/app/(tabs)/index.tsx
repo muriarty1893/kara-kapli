@@ -147,8 +147,8 @@ export default function Home() {
         <Btn big variant="primary" icon="hand-coin-outline" label="Tahsilat" style={{ flex: 1 }} onPress={() => router.push('/ekle/tahsilat')} />
       </View>
       <View style={[styles.actions, { marginTop: -space.s2 }]}>
-        <Btn variant="outline" icon="minus" label="Para çıktı" style={{ flex: 1 }} onPress={() => router.push('/ekle/gider')} />
-        <Btn variant="outline" icon="dots-horizontal" label="Diğer" style={{ flex: 1 }} onPress={() => router.push('/ekle')} />
+        <Btn variant="outline" icon="draw" label="Elle fiş" accessibilityLabel="Elle fiş yaz ve gönder" style={{ flex: 1 }} onPress={() => router.push('/elle')} />
+        <Btn variant="outline" icon="dots-horizontal" label="Diğer" accessibilityLabel="Diğer kayıtlar: gider, veresiye, borç" style={{ flex: 1 }} onPress={() => router.push('/ekle')} />
       </View>
 
       <Pressable onPress={() => router.push('/raporlar?gorunum=islemler')} accessibilityRole="button" accessibilityLabel={`Kasada ${formatTL(k.total)}. Nakit ${formatTL(k.nakit)}, banka ${formatTL(k.banka)}.`}>

@@ -112,6 +112,19 @@ export interface StockCount extends BaseRecord {
   note: string;
 }
 
+/**
+ * A receipt written by hand on the phone (elle fiş), kept once it is sent so it can be found and
+ * sent again. The printed form is redrawn from `shop` and `date` as they were; `ink` is the
+ * writing, packed by lib/handwritten.ts (encodeInk).
+ */
+export interface HandwrittenReceipt extends BaseRecord {
+  date: ISODate;
+  shop: string[];
+  ink: string;
+  /** Last time it went out (PDF or picture). */
+  sentAt: number;
+}
+
 export type PartyKind = 'musteri' | 'tedarikci';
 
 export interface Party extends BaseRecord {
@@ -184,4 +197,5 @@ export interface LedgerData {
   products: Product[];
   accounts: Account[];
   stockCounts: StockCount[];
+  handwritten: HandwrittenReceipt[];
 }

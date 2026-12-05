@@ -47,6 +47,7 @@ Hesap Defteri was built for one real shopkeeper, the author's father, and is sha
 - **Cheques and promissory notes (çek / senet)**: due dates, warnings for overdue and due-soon items, collected, bounced or endorsed.
 
 **Documents to send**
+- **Handwritten receipt (elle fiş)**: a printed blank receipt (shop, date, columns) filled in with a finger or stylus, in blue, black or red, thin or thick, with an eraser, undo and redo. Sent as a PDF or a picture; every sent receipt is kept in an archive to open and send again.
 - **Price list (katalog)** for customers: product names and selling prices, grouped, for all products or one group. Cost prices are never on it.
 - **Account statement (hesap ekstresi)** for any period, and a **receipt (fiş / tahsilat makbuzu)** for any sale or payment, with the balance before and after.
 - Sent as **PDF or image** straight to WhatsApp, with the shop's name, address and tax details at the top.
@@ -55,7 +56,7 @@ Hesap Defteri was built for one real shopkeeper, the author's father, and is sha
 **Prices and catalogue**
 - Product groups, codes and barcodes; **barcode scanning** in sales once products have codes.
 - **Cost price (geliş fiyatı)** next to the selling price, with the margin shown. Private: it never appears on a catalogue, receipt or statement.
-- **Optional stock counts**: enter how many are on the shelf (or count product by product); sales take from it and itemised purchases add to it. It never blocks a sale: when more is sold than counted, the product asks for a new count.
+- **Optional stock counts**: see every product's stock on one screen (Stokları düzenle) and change one, or count product by product; sales take from it and itemised purchases add to it. It never blocks a sale: when more is sold than counted, the product asks for a new count.
 - **Itemised purchases (optional)**: enter a wholesaler delivery product by product; the app offers to update cost prices and raise selling prices by the same percentage.
 - **Quick price updates**: walk through the list and tap +5 % … +100 %; each tap saves and moves on. Bulk raise or discount by group with a preview and one-tap undo. Both work on the selling price, the cost price, or both.
 - **Excel import and export** for products (with cost prices and stock) and customers, including a blank template.

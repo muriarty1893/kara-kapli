@@ -58,6 +58,12 @@ export function formatDate(s: ISODate): string {
   return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
 }
 
+/** Time of day of a moment: "14:05". */
+export function formatClock(ms: number): string {
+  const d = new Date(ms);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
 /** "01.12.2026", the form Turkish documents use. */
 export function formatDateNumeric(s: ISODate): string {
   const [y, m, d] = s.split('-');

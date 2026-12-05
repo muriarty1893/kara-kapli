@@ -1,11 +1,11 @@
 import { ENTRY_META } from './ledger';
 import { formatNumber, kdvOfGross } from './money';
 import { formatDateNumeric } from './dates';
-import type { Account, Category, Cheque, Entry, LedgerData, Party, Product, ShopInfo, StockCount } from './types';
+import type { Account, Category, Cheque, Entry, HandwrittenReceipt, LedgerData, Party, Product, ShopInfo, StockCount } from './types';
 
 export const BACKUP_APP = 'kara-kapli';
-/** 2 added products, 3 extra bank accounts, 4 stock counts. Older files still restore, with those lists empty. */
-export const BACKUP_VERSION = 4;
+/** 2 added products, 3 extra bank accounts, 4 stock counts, 5 handwritten receipts. Older files still restore, with those lists empty. */
+export const BACKUP_VERSION = 5;
 
 export interface BackupFile {
   app: typeof BACKUP_APP;
@@ -67,6 +67,14 @@ export function readBackup(raw: unknown): BackupFile {
       d.stockCounts === undefined
         ? []
         : check<StockCount>(d.stockCounts, 'stok sayımları', (r) => isStr(r.productId) && Number.isFinite(r.qty) && (r.qty as number) >= 0 && isDate(r.date)),
+    handwritten:
+      d.handwritten === undefined
+        ? []
+        : check<HandwrittenReceipt>(
+            d.handwritten,
+            'elle yazılan fişler',
+            (r) => isStr(r.ink) && isDate(r.date) && Array.isArray(r.shop) && r.shop.every(isStr) && Number.isFinite(r.sentAt),
+          ),
   };
   return {
     app: BACKUP_APP,

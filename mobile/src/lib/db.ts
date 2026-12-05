@@ -1,8 +1,8 @@
 import * as SQLite from 'expo-sqlite';
-import type { Account, Category, Cheque, Entry, LedgerData, Party, Product, Settings, StockCount } from './types';
+import type { Account, Category, Cheque, Entry, HandwrittenReceipt, LedgerData, Party, Product, Settings, StockCount } from './types';
 
-export type RecordStore = 'entries' | 'parties' | 'cheques' | 'categories' | 'products' | 'accounts' | 'stockCounts';
-export const STORES: RecordStore[] = ['entries', 'parties', 'cheques', 'categories', 'products', 'accounts', 'stockCounts'];
+export type RecordStore = 'entries' | 'parties' | 'cheques' | 'categories' | 'products' | 'accounts' | 'stockCounts' | 'handwritten';
+export const STORES: RecordStore[] = ['entries', 'parties', 'cheques', 'categories', 'products', 'accounts', 'stockCounts', 'handwritten'];
 type RecordOf<S extends RecordStore> = S extends 'entries'
   ? Entry
   : S extends 'parties'
@@ -15,7 +15,9 @@ type RecordOf<S extends RecordStore> = S extends 'entries'
           ? Account
           : S extends 'stockCounts'
             ? StockCount
-            : Category;
+            : S extends 'handwritten'
+              ? HandwrittenReceipt
+              : Category;
 
 let dbp: Promise<SQLite.SQLiteDatabase> | null = null;
 
@@ -45,7 +47,7 @@ function db() {
 export async function loadAll(): Promise<LedgerData & { settings: Settings | null }> {
   const d = await db();
   const rows = await d.getAllAsync<{ store: RecordStore; data: string }>('SELECT store, data FROM records');
-  const out: LedgerData = { entries: [], parties: [], cheques: [], categories: [], products: [], accounts: [], stockCounts: [] };
+  const out: LedgerData = { entries: [], parties: [], cheques: [], categories: [], products: [], accounts: [], stockCounts: [], handwritten: [] };
   for (const r of rows) (out[r.store] as unknown[] | undefined)?.push(JSON.parse(r.data));
   const meta = await d.getFirstAsync<{ value: string }>('SELECT value FROM meta WHERE key = ?', 'settings');
   return { ...out, settings: meta ? (JSON.parse(meta.value) as Settings) : null };

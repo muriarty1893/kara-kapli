@@ -7,7 +7,7 @@ import { fillDemoCosts } from './demo';
 import { EMPTY_SHOP } from './documents';
 import type { CostChange } from './purchase';
 import { stockLevels } from './stock';
-import type { Account, Category, CategoryKind, Cheque, ChequeStatus, Entry, ISODate, Kurus, LedgerData, Party, Product, Settings, ShopInfo, StockCount } from './types';
+import type { Account, Category, CategoryKind, Cheque, ChequeStatus, Entry, HandwrittenReceipt, ISODate, Kurus, LedgerData, Party, Product, Settings, ShopInfo, StockCount } from './types';
 
 export const DEFAULT_SETTINGS: Settings = {
   businessName: '',
@@ -52,6 +52,7 @@ let state: State = {
   products: [],
   accounts: [],
   stockCounts: [],
+  handwritten: [],
   settings: DEFAULT_SETTINGS,
   today: todayISO(),
 };
@@ -198,6 +199,7 @@ export async function init() {
     products: data.products,
     accounts: data.accounts,
     stockCounts: data.stockCounts,
+    handwritten: data.handwritten,
     settings: { ...DEFAULT_SETTINGS, ...(data.settings ?? {}), shop: { ...EMPTY_SHOP, ...(data.settings?.shop ?? {}) } },
     ready: true,
     today: todayISO(),
@@ -303,6 +305,25 @@ export async function setStockCountDeleted(id: string, deleted: boolean) {
   const next = { ...c, deletedAt: deleted ? Date.now() : null, updatedAt: Date.now() };
   set({ stockCounts: upsert(state.stockCounts, next) });
   await db.putRecord('stockCounts', next);
+}
+
+/* ── Handwritten receipts ───────────────────────────────── */
+
+/** Files a handwritten receipt as sent (or updates it, sent again after more writing). */
+export async function saveHandwritten(r: Omit<HandwrittenReceipt, 'createdAt' | 'updatedAt' | 'deletedAt'> & { createdAt?: number }): Promise<HandwrittenReceipt> {
+  const h = stamp({ ...r, deletedAt: null }) as HandwrittenReceipt;
+  set({ handwritten: upsert(state.handwritten, h) });
+  await db.putRecord('handwritten', h);
+  return h;
+}
+
+/** Takes a receipt out of the archive, or puts it back (undo). */
+export async function setHandwrittenDeleted(id: string, deleted: boolean) {
+  const h = state.handwritten.find((x) => x.id === id);
+  if (!h) return;
+  const next = { ...h, deletedAt: deleted ? Date.now() : null, updatedAt: Date.now() };
+  set({ handwritten: upsert(state.handwritten, next) });
+  await db.putRecord('handwritten', next);
 }
 
 /**
@@ -503,6 +524,7 @@ export function snapshot(): LedgerData {
     products: state.products,
     accounts: state.accounts,
     stockCounts: state.stockCounts,
+    handwritten: state.handwritten,
   };
 }
 
@@ -562,6 +584,7 @@ export async function removeDemo() {
 export async function wipeEverything() {
   const categories = defaultCategories();
   const settings: Settings = { ...DEFAULT_SETTINGS, textSize: state.settings.textSize, theme: state.settings.theme };
-  await db.replaceAll({ entries: [], parties: [], cheques: [], categories, products: [], accounts: [], stockCounts: [] }, settings);
-  set({ entries: [], parties: [], cheques: [], categories, products: [], accounts: [], stockCounts: [], settings });
+  const empty = { entries: [], parties: [], cheques: [], categories, products: [], accounts: [], stockCounts: [], handwritten: [] };
+  await db.replaceAll(empty, settings);
+  set({ ...empty, settings });
 }

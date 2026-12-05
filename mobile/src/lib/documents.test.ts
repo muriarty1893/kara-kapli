@@ -26,10 +26,10 @@ const shop: ShopInfo = { ...EMPTY_SHOP, name: 'Yıldız Hırdavat', phone: '0212
 const unitLabel = (u: string) => u;
 
 describe('shop header', () => {
-  it('skips empty fields and falls back to his own name', () => {
-    expect(shopLines(shop, 'Murat')).toEqual(['Yıldız Hırdavat', 'Tel 0212 111 11 11', 'Kadıköy V.D. · VKN/TCKN 1234567890']);
-    expect(shopLines(EMPTY_SHOP, 'Murat')).toEqual(['Murat']);
-    expect(shopLines(EMPTY_SHOP, '')).toEqual([]);
+  it('skips empty fields and falls back to the shop name İnter Musluk Mahmut', () => {
+    expect(shopLines(shop)).toEqual(['Yıldız Hırdavat', 'Tel 0212 111 11 11', 'Kadıköy V.D. · VKN/TCKN 1234567890']);
+    expect(shopLines(EMPTY_SHOP)).toEqual(['İnter Musluk Mahmut']);
+    expect(shopLines({ ...EMPTY_SHOP, name: '  ', phone: '0555' })).toEqual(['İnter Musluk Mahmut', 'Tel 0555']);
   });
 });
 
@@ -44,7 +44,7 @@ describe('statement', () => {
   ];
 
   it('shows the whole history with running balance', () => {
-    const d = buildStatement({ entries, party, shop, ownerName: '', from: null, to: '2026-12-31' });
+    const d = buildStatement({ entries, party, shop, from: null, to: '2026-12-31' });
     expect(d.lines.map((l) => l.balance)).toEqual([10000, 35000, 15000, 22000]);
     expect([d.totalDebit, d.totalCredit, d.closing, d.opening]).toEqual([42000, 20000, 22000, 0]);
     expect(d.lines[1].text).toBe('Satış: Vida × 2');
@@ -52,19 +52,19 @@ describe('statement', () => {
   });
 
   it('carries the balance from before the period in as one figure', () => {
-    const d = buildStatement({ entries, party, shop, ownerName: '', from: '2026-11-01', to: '2026-11-30' });
+    const d = buildStatement({ entries, party, shop, from: '2026-11-01', to: '2026-11-30' });
     expect(d.opening).toBe(35000);
     expect(d.lines).toHaveLength(1);
     expect(d.closing).toBe(15000);
   });
 
   it('keeps the opening as closing when nothing happened in the period', () => {
-    const d = buildStatement({ entries, party, shop, ownerName: '', from: '2027-01-01', to: '2027-01-31' });
+    const d = buildStatement({ entries, party, shop, from: '2027-01-01', to: '2027-01-31' });
     expect([d.opening, d.closing, d.lines.length]).toEqual([22000, 22000, 0]);
   });
 
   it('escapes names in the HTML', () => {
-    const html = statementHtml(buildStatement({ entries, party, shop, ownerName: '', from: null, to: '2026-12-31' }));
+    const html = statementHtml(buildStatement({ entries, party, shop, from: null, to: '2026-12-31' }));
     expect(html).toContain('Ahmet &lt;Usta&gt;');
     expect(html).not.toContain('<Usta>');
     expect(html).toContain(`${docTL(22000)} (B)`);
@@ -85,7 +85,7 @@ describe('receipt', () => {
   const entries = [e({ type: 'acilisAlacak', amount: 10000, date: '2026-11-01' }), sale];
 
   it('lists items and the balance before and after', () => {
-    const d = buildReceipt({ entry: sale, entries, party, shop, ownerName: '', unitLabel });
+    const d = buildReceipt({ entry: sale, entries, party, shop, unitLabel });
     expect(d.title).toBe('SATIŞ FİŞİ');
     expect(d.number).toBe('123456');
     expect(d.lines.map((l) => [l.qty, l.total])).toEqual([['1,5 kg', 13500], ['1 adet', 20000]]);
@@ -96,14 +96,14 @@ describe('receipt', () => {
 
   it('counts the part paid at the till in the balance after', () => {
     const paid = e({ type: 'tahsilat', amount: 3500, date: '2026-12-02', note: 'Satışta peşin ödenen kısım', createdAt: sale.createdAt + 50 });
-    const d = buildReceipt({ entry: sale, entries: [...entries, paid], party, shop, ownerName: '', unitLabel });
+    const d = buildReceipt({ entry: sale, entries: [...entries, paid], party, shop, unitLabel });
     expect([d.paidNow, d.balanceBefore, d.balanceAfter]).toEqual([3500, 10000, 40000]);
     expect(d.payment).toContain('peşin ödendi');
   });
 
   it('handles a cash sale with no person and no items', () => {
     const cash = e({ type: 'gelir', partyId: null, amount: 5000, method: 'kart', note: 'Anahtar kopyalama' });
-    const d = buildReceipt({ entry: cash, entries: [cash], party: null, shop, ownerName: '', unitLabel });
+    const d = buildReceipt({ entry: cash, entries: [cash], party: null, shop, unitLabel });
     expect(d.lines).toEqual([{ name: 'Anahtar kopyalama', qty: '', unitPrice: 5000, total: 5000 }]);
     expect(d.payment).toBe('Peşin: Kart');
     expect(d.balanceAfter).toBeNull();
@@ -112,7 +112,7 @@ describe('receipt', () => {
 
   it('makes a payment receipt for a collection', () => {
     const pay = e({ type: 'tahsilat', amount: 10000, method: 'havale', date: '2026-12-03' });
-    const d = buildReceipt({ entry: pay, entries: [...entries, pay], party, shop, ownerName: '', unitLabel });
+    const d = buildReceipt({ entry: pay, entries: [...entries, pay], party, shop, unitLabel });
     expect(d.title).toBe('TAHSİLAT MAKBUZU');
     expect(d.lines).toEqual([]);
     expect([d.balanceBefore, d.balanceAfter]).toEqual([43500, 33500]);
@@ -126,7 +126,7 @@ describe('helpers', () => {
   });
   it('makes short receipt numbers', () => expect(docNumber('x-1a2b3c4d')).toBe('2B3C4D'));
   it('carries shop info through a backup file', () => {
-    const empty = { entries: [], parties: [], cheques: [], categories: [], products: [], accounts: [], stockCounts: [] };
+    const empty = { entries: [], parties: [], cheques: [], categories: [], products: [], accounts: [], stockCounts: [], handwritten: [] };
     const back = readBackup(JSON.parse(JSON.stringify(makeBackup(empty, 'Murat', shop))));
     expect(back.shop).toEqual(shop);
     expect(readBackup(JSON.parse(JSON.stringify(makeBackup(empty, 'Murat')))).shop).toBeUndefined();
@@ -143,7 +143,7 @@ describe('catalogue', () => {
     prod('c', 'Eldiven', 4000, '', 3011),
     prod('d', 'Silinmiş', 100, 'Boya', 50, 5),
   ];
-  const build = (group: string | null) => buildCatalog({ products, shop: EMPTY_SHOP, ownerName: 'Murat', group, unitLabel: (u) => u });
+  const build = (group: string | null) => buildCatalog({ products, shop: EMPTY_SHOP, group, unitLabel: (u) => u });
 
   it('groups products, puts ungrouped ones last and skips deleted ones', () => {
     const d = build(null);

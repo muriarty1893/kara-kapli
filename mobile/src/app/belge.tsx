@@ -36,7 +36,6 @@ export default function DocumentScreen() {
   const [busy, setBusy] = useState(false);
   const isStatement = tur === 'ekstre';
   const shop = L.settings.shop;
-  const ownerName = L.settings.businessName;
 
   const entry = !isStatement && kayit ? L.entries.find((e) => e.id === kayit) : undefined;
   const party = isStatement ? (kisi ? L.partyById.get(kisi) : undefined) : entry?.partyId ? L.partyById.get(entry.partyId) : undefined;
@@ -44,11 +43,11 @@ export default function DocumentScreen() {
   const doc = useMemo(() => {
     if (isStatement) {
       if (!party) return null;
-      return { kind: 'ekstre' as const, d: buildStatement({ entries: L.entries, party, shop, ownerName, from: periodStart(period, L.today), to: L.today }) };
+      return { kind: 'ekstre' as const, d: buildStatement({ entries: L.entries, party, shop, from: periodStart(period, L.today), to: L.today }) };
     }
     if (!entry || !canReceipt(entry)) return null;
-    return { kind: 'fis' as const, d: buildReceipt({ entry, entries: L.entries, party: party ?? null, shop, ownerName, unitLabel: (u) => unitLabel(u).toLocaleLowerCase('tr-TR') }) };
-  }, [isStatement, party, entry, L.entries, L.today, shop, ownerName, period]);
+    return { kind: 'fis' as const, d: buildReceipt({ entry, entries: L.entries, party: party ?? null, shop, unitLabel: (u) => unitLabel(u).toLocaleLowerCase('tr-TR') }) };
+  }, [isStatement, party, entry, L.entries, L.today, shop, period]);
 
   const title = isStatement ? 'Hesap ekstresi' : doc?.kind === 'fis' ? (doc.d.kind === 'satis' ? 'Satış fişi' : 'Makbuz') : 'Fiş';
 

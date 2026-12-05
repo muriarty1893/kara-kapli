@@ -81,31 +81,39 @@ export default function Products() {
         />
       ) : (
         <>
-          <View style={{ flexDirection: 'row', gap: space.s3 }}>
-            <Btn
-              label="Sırayla fiyat gir"
-              icon="tag-arrow-right-outline"
-              variant="outline"
-              compact
-              style={{ flex: 1 }}
-              onPress={() => list.length > 0 && router.push(`/urunler/fiyat?sira=1&grup=${encodeURIComponent(groupParam)}&q=${encodeURIComponent(q.trim())}`)}
-            />
-            <Btn label="Toplu zam" icon="percent-outline" variant="outline" compact style={{ flex: 1 }} onPress={() => router.push(`/urunler/zam?grup=${encodeURIComponent(groupParam)}`)} />
+          {/* One tight block: the screen's own gap between four lone buttons wasted a third of the view. */}
+          <View style={{ gap: space.s2 }}>
+            <View style={{ flexDirection: 'row', gap: space.s2 }}>
+              <Btn
+                label="Sırayla fiyat gir"
+                icon="tag-arrow-right-outline"
+                variant="outline"
+                dense
+                style={{ flex: 1 }}
+                onPress={() => list.length > 0 && router.push(`/urunler/fiyat?sira=1&grup=${encodeURIComponent(groupParam)}&q=${encodeURIComponent(q.trim())}`)}
+              />
+              <Btn label="Toplu zam" icon="percent-outline" variant="outline" dense style={{ flex: 1 }} onPress={() => router.push(`/urunler/zam?grup=${encodeURIComponent(groupParam)}`)} />
+            </View>
+            <View style={{ flexDirection: 'row', gap: space.s2 }}>
+              <Btn
+                label="Stokları düzenle"
+                icon="package-variant-closed"
+                variant="outline"
+                dense
+                style={{ flex: 1 }}
+                onPress={() => router.push(`/urunler/stok?grup=${encodeURIComponent(groupParam)}&q=${encodeURIComponent(q.trim())}`)}
+              />
+              <Btn
+                label="Katalog gönder"
+                icon="book-open-variant"
+                variant="outline"
+                dense
+                style={{ flex: 1 }}
+                accessibilityLabel="Müşteriye katalog gönder"
+                onPress={() => router.push(`/katalog?grup=${encodeURIComponent(groupParam)}`)}
+              />
+            </View>
           </View>
-          <Btn
-            label="Sırayla stok say"
-            icon="counter"
-            variant="outline"
-            compact
-            onPress={() => list.length > 0 && router.push(`/urunler/sayim?grup=${encodeURIComponent(groupParam)}&q=${encodeURIComponent(q.trim())}`)}
-          />
-          <Btn
-            label="Müşteriye katalog gönder"
-            icon="book-open-variant"
-            variant="outline"
-            compact
-            onPress={() => router.push(`/katalog?grup=${encodeURIComponent(groupParam)}`)}
-          />
 
           <View style={{ gap: space.s3 }}>
             {L.activeProducts.length > 5 && <SearchBox value={q} onChange={setQ} placeholder="Ürün adı ya da kodu ara" />}
