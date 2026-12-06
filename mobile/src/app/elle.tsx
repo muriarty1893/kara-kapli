@@ -27,11 +27,11 @@ import {
 } from '../lib/handwritten';
 import { readAndBook } from '../lib/handwrittenReader';
 import { saveHandwritten, updateSettings, useLedger } from '../lib/store';
-import { Btn, Icon, IconBtn, TopBar } from '../ui/components';
+import { Btn, Icon, IconBtn, TopBar, type IconName } from '../ui/components';
 import { confirmDialog, toast } from '../ui/feedback';
 import { handwrittenFileName, HandwrittenPaper, sendHandwritten, type PaperRef } from '../ui/HandwrittenPaper';
 import { Screen } from '../ui/shell';
-import { space, useTheme } from '../ui/theme';
+import { radius, space, useTheme } from '../ui/theme';
 
 /** How far around the finger the eraser reaches, in paper points (a row is 38). */
 const ERASER_R = 8;
@@ -115,20 +115,37 @@ function WidthChoice(props: { width: PenWidth; on: boolean; onPress: () => void 
   );
 }
 
-/** Tutar and TOPLAM worked out as he writes: on or off, remembered. */
-function AutoTotalsSwitch(props: { on: boolean; onPress: () => void }) {
+/**
+ * One button of the action bar under the pens: icon over a short label, all four the same size.
+ * `state` makes it a switch (Hesapla), drawn as a small on/off switch so the state is not colour alone.
+ */
+function ActionSlot(props: { label: string; a11y: string; onPress: () => void; icon?: IconName; enabled?: boolean; state?: boolean }) {
   const { c, type } = useTheme();
+  const enabled = props.enabled ?? true;
+  const isSwitch = props.state !== undefined;
+  const tone = !enabled ? c.ink3 : isSwitch && !props.state ? c.ink2 : c.cobaltInk;
   return (
     <Pressable
       onPress={props.onPress}
-      accessibilityRole="switch"
-      accessibilityState={{ checked: props.on }}
-      accessibilityLabel="Tutar ve toplamı telefon hesaplasın"
-      hitSlop={4}
-      style={[styles.calc, { borderColor: props.on ? c.cobaltInk : c.rule, backgroundColor: props.on ? c.cobaltTint : 'transparent' }]}
+      disabled={!enabled}
+      accessibilityRole={isSwitch ? 'switch' : 'button'}
+      accessibilityState={isSwitch ? { checked: props.state } : { disabled: !enabled }}
+      accessibilityLabel={props.a11y}
+      android_ripple={{ color: 'rgba(127,127,127,0.18)' }}
+      style={({ pressed }) => [styles.slot, pressed && { backgroundColor: c.cobaltTint }]}
     >
-      <Icon name={props.on ? 'calculator-variant' : 'calculator-variant-outline'} size={20} color={props.on ? c.cobaltInk : c.ink3} />
-      <Text style={[type.bodySmall, { color: props.on ? c.ink : c.ink3, fontSize: 12, lineHeight: 14 }]}>Hesapla</Text>
+      {isSwitch ? (
+        <View style={styles.swBox}>
+          <View style={[styles.swTrack, props.state ? { backgroundColor: c.cobaltInk, borderColor: c.cobaltInk } : { backgroundColor: 'transparent', borderColor: c.ruleStrong }]}>
+            <View style={[styles.swKnob, props.state ? { alignSelf: 'flex-end', backgroundColor: c.plate } : { alignSelf: 'flex-start', backgroundColor: c.ink3 }]} />
+          </View>
+        </View>
+      ) : (
+        <Icon name={props.icon!} size={24} color={tone} />
+      )}
+      <Text numberOfLines={1} style={[type.bodySmall, styles.slotLabel, { color: enabled ? c.ink : c.ink3 }]}>
+        {props.label}
+      </Text>
     </Pressable>
   );
 }
@@ -504,12 +521,12 @@ export default function HandwrittenReceipt() {
             <WidthChoice width="kalin" on={width === 'kalin'} onPress={() => pickWidth('kalin')} />
           </View>
         </View>
-        <View style={styles.row}>
-          <IconBtn icon="undo-variant" label="Geri al" showLabel rippleLight color={canUndo ? c.cobaltInk : c.ink3} onPress={() => canUndo && update(undoInk(hist))} />
-          <IconBtn icon="redo-variant" label="İleri al" showLabel rippleLight color={canRedo ? c.cobaltInk : c.ink3} onPress={() => canRedo && update(redoInk(hist))} />
-          <View style={{ flex: 1 }} />
-          {inkReaderAvailable && <AutoTotalsSwitch on={autoOn} onPress={toggleAuto} />}
-          <IconBtn icon="file-outline" label="Temizle" showLabel rippleLight color={strokes.length ? c.red : c.ink3} onPress={() => void clear()} />
+        <View style={styles.actions}>
+          <ActionSlot icon="undo-variant" label="Geri al" a11y="Son yazılanı geri al" enabled={canUndo} onPress={() => update(undoInk(hist))} />
+          <ActionSlot icon="redo-variant" label="İleri al" a11y="Geri alınanı yeniden yap" enabled={canRedo} onPress={() => update(redoInk(hist))} />
+          <View style={[styles.divider, { backgroundColor: c.rule }]} />
+          {inkReaderAvailable && <ActionSlot label="Hesapla" a11y="Tutar ve toplamı telefon hesaplasın" state={autoOn} onPress={toggleAuto} />}
+          <ActionSlot icon="file-plus-outline" label="Yeni fiş" a11y="Yeni, boş bir fiş aç" enabled={strokes.length > 0 || canUndo} onPress={() => void clear()} />
         </View>
       </View>
       <View style={styles.desk} onLayout={onDesk}>
@@ -568,6 +585,13 @@ const styles = StyleSheet.create({
   sheet: { position: 'absolute', left: 0, top: 0, transformOrigin: 'left top' },
   track: { position: 'absolute', right: 3, top: space.s3, bottom: space.s3, width: 4, borderRadius: 2 },
   thumb: { position: 'absolute', left: 0, right: 0, borderRadius: 2 },
-  calc: { minWidth: 64, height: 48, paddingHorizontal: 4, borderRadius: 12, borderWidth: 2, alignItems: 'center', justifyContent: 'center', gap: 2 },
+  actions: { flexDirection: 'row', alignItems: 'center', gap: space.s2, marginTop: space.s1 },
+  slot: { flex: 1, minHeight: 56, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center', gap: 4, paddingHorizontal: 2, overflow: 'hidden' },
+  slotLabel: { fontSize: 13, lineHeight: 16 },
+  divider: { width: 1, height: 32 },
+  // As tall as the icons, so all four labels sit on one line.
+  swBox: { height: 24, justifyContent: 'center' },
+  swTrack: { width: 36, height: 22, borderRadius: 11, borderWidth: 2, padding: 2, justifyContent: 'center' },
+  swKnob: { width: 14, height: 14, borderRadius: 7 },
   fit: { position: 'absolute', right: space.s3, bottom: space.s3, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: space.s3, minHeight: 44, borderRadius: 22 },
 });
