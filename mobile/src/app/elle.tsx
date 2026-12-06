@@ -2,6 +2,8 @@ import { router } from 'expo-router';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Pressable, StyleSheet, Text, View, type GestureResponderEvent, type LayoutChangeEvent } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
+import { downloadModel, inkReaderAvailable, isModelReady, recognize } from '../../modules/ink-reader';
+import { computePrinted, isEmptyPrinted, NOTHING_PRINTED, stillPrinted, toStored, type LivePrinted, type Printed, type ReadPieces } from '../lib/autoTotals';
 import { shopLines } from '../lib/documents';
 import {
   addPoint,
@@ -24,7 +26,7 @@ import {
   type Stroke,
 } from '../lib/handwritten';
 import { readAndBook } from '../lib/handwrittenReader';
-import { saveHandwritten, useLedger } from '../lib/store';
+import { saveHandwritten, updateSettings, useLedger } from '../lib/store';
 import { Btn, Icon, IconBtn, TopBar } from '../ui/components';
 import { confirmDialog, toast } from '../ui/feedback';
 import { handwrittenFileName, HandwrittenPaper, sendHandwritten, type PaperRef } from '../ui/HandwrittenPaper';
@@ -49,6 +51,24 @@ const keepWidth = (w: PenWidth) => (draftWidth = w);
 const keepSent = (v: typeof sent) => (sent = v);
 const markHintShown = () => (hintShown = true);
 const markGrowHintShown = () => (growHintShown = true);
+let printHintShown = false;
+const markPrintHintShown = () => (printHintShown = true);
+
+// Readings of the cells already read, by their strokes, so each pause reads only what changed.
+const readCache = new Map<string, string[]>();
+// The handwriting model is fetched once if missing; without internet the sums just wait for later.
+let modelTried = false;
+const readPieces: ReadPieces = async (pieces) => {
+  if (!(await isModelReady())) {
+    if (modelTried) throw new Error('no handwriting model');
+    modelTried = true;
+    await downloadModel();
+  }
+  return recognize(pieces);
+};
+/** How long the pen rests before the row is read and its total printed. */
+const PRINT_PAUSE_MS = 800;
+const nextFrames = () => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 60))));
 
 type Tool = Ink | 'silgi';
 const INK_LABEL: Record<Ink, string> = { mavi: 'Mavi', siyah: 'Siyah', kirmizi: 'Kırmızı' };
@@ -95,6 +115,24 @@ function WidthChoice(props: { width: PenWidth; on: boolean; onPress: () => void 
   );
 }
 
+/** Tutar and TOPLAM worked out as he writes: on or off, remembered. */
+function AutoTotalsSwitch(props: { on: boolean; onPress: () => void }) {
+  const { c, type } = useTheme();
+  return (
+    <Pressable
+      onPress={props.onPress}
+      accessibilityRole="switch"
+      accessibilityState={{ checked: props.on }}
+      accessibilityLabel="Tutar ve toplamı telefon hesaplasın"
+      hitSlop={4}
+      style={[styles.calc, { borderColor: props.on ? c.cobaltInk : c.rule, backgroundColor: props.on ? c.cobaltTint : 'transparent' }]}
+    >
+      <Icon name={props.on ? 'calculator-variant' : 'calculator-variant-outline'} size={20} color={props.on ? c.cobaltInk : c.ink3} />
+      <Text style={[type.bodySmall, { color: props.on ? c.ink : c.ink3, fontSize: 12, lineHeight: 14 }]}>Hesapla</Text>
+    </Pressable>
+  );
+}
+
 /** Two fingers open the page up to this many times its fitted size. */
 const MAX_ZOOM = 4;
 /** A stroke this short (paper points) when a second finger lands was the start of a pinch, not writing. */
@@ -132,10 +170,41 @@ export default function HandwrittenReceipt() {
   const [desk, setDesk] = useState<{ w: number; h: number } | null>(null);
   const [view, setView] = useState<View2>({ z: 1, x: 0, y: 0 });
   const [busy, setBusy] = useState(false);
+  const [printed, setPrinted] = useState<LivePrinted>(NOTHING_PRINTED);
   const paper = useRef<PaperRef>(null);
   const strokes = hist.now.strokes;
   const rows = hist.now.rows;
   const ph = paperHeight(rows);
+  const autoOn = inkReaderAvailable && L.settings.autoTotals !== false;
+
+  // When the pen rests, the rows with Miktar and Birim fiyatı get their Tutarı, and the page its TOPLAM.
+  const page = hist.now;
+  useEffect(() => {
+    if (!autoOn) return;
+    let current = true;
+    const t = setTimeout(() => {
+      computePrinted(page.strokes, page.rows, readPieces, readCache).then(
+        (p) => current && setPrinted(p),
+        () => {},
+      );
+    }, PRINT_PAUSE_MS);
+    return () => {
+      current = false;
+      clearTimeout(t);
+    };
+  }, [page, autoOn]);
+  // Shown only while the writing it came from is unchanged; what he writes himself wins.
+  const shown = useMemo<Printed | undefined>(() => (autoOn ? stillPrinted(printed, strokes, rows) : undefined), [autoOn, printed, strokes, rows]);
+  useEffect(() => {
+    if (!shown || isEmptyPrinted(shown) || printHintShown) return;
+    markPrintHintShown();
+    toast('Tutarı telefon hesapladı. Kendiniz yazarsanız sizin yazdığınız geçer.');
+  }, [shown]);
+
+  const toggleAuto = () => {
+    void updateSettings({ autoTotals: !autoOn });
+    toast(autoOn ? 'Tutar ve TOPLAM artık kendiliğinden yazılmaz.' : 'Miktar ve birim fiyat yazılınca Tutar ve TOPLAM kendiliğinden yazılır.');
+  };
 
   // The page moves under two fingers without re-rendering it; the new size is drawn when they lift.
   const [tx] = useState(() => new Animated.Value(0));
@@ -355,10 +424,10 @@ export default function HandwrittenReceipt() {
   };
 
   /** Files the page as it was sent; the same page sent again updates its archive copy. */
-  const archive = async () => {
+  const archive = async (out: Printed | undefined) => {
     const encoded = encodeInk(strokes);
     const prev = sent ? L.handwritten.find((h) => h.id === sent!.id) : undefined;
-    const saved = await saveHandwritten({ id: prev?.id ?? '', createdAt: prev?.createdAt, date: L.today, shop, ink: encoded, rows, sentAt: Date.now(), autoBook: true });
+    const saved = await saveHandwritten({ id: prev?.id ?? '', createdAt: prev?.createdAt, date: L.today, shop, ink: encoded, rows, printed: out, sentAt: Date.now(), autoBook: true });
     if (!sent) toast('Fiş, gönderilen fişlere kaydedildi.', { label: 'Gör', run: () => router.push('/fisler') });
     keepSent({ id: saved.id, ink: encoded });
     // Read into the ledger in the background, without asking; he hears how it went.
@@ -377,9 +446,21 @@ export default function HandwrittenReceipt() {
     }
     setBusy(true);
     try {
-      const ok = await sendHandwritten(how, { shop, date: L.today, strokes, rows }, paper, handwrittenFileName(L.today));
+      // The last row may have been written just now: read it before the receipt goes out.
+      let out = shown && toStored(shown);
+      if (autoOn) {
+        try {
+          const p = await computePrinted(strokes, rows, readPieces, readCache);
+          setPrinted(p);
+          out = toStored(stillPrinted(p, strokes, rows));
+          if (how === 'resim') await nextFrames();
+        } catch {
+          // No model yet: it goes out as it is shown.
+        }
+      }
+      const ok = await sendHandwritten(how, { shop, date: L.today, strokes, rows, printed: out }, paper, handwrittenFileName(L.today));
       if (!ok) toast('Bu telefonda paylaşma açılamadı.');
-      else await archive();
+      else await archive(out);
     } catch {
       toast(how === 'pdf' ? 'PDF hazırlanamadı. Tekrar deneyin.' : 'Resim hazırlanamadı. Tekrar deneyin.');
     } finally {
@@ -427,13 +508,14 @@ export default function HandwrittenReceipt() {
           <IconBtn icon="undo-variant" label="Geri al" showLabel rippleLight color={canUndo ? c.cobaltInk : c.ink3} onPress={() => canUndo && update(undoInk(hist))} />
           <IconBtn icon="redo-variant" label="İleri al" showLabel rippleLight color={canRedo ? c.cobaltInk : c.ink3} onPress={() => canRedo && update(redoInk(hist))} />
           <View style={{ flex: 1 }} />
+          {inkReaderAvailable && <AutoTotalsSwitch on={autoOn} onPress={toggleAuto} />}
           <IconBtn icon="file-outline" label="Temizle" showLabel rippleLight color={strokes.length ? c.red : c.ink3} onPress={() => void clear()} />
         </View>
       </View>
       <View style={styles.desk} onLayout={onDesk}>
         {desk && base > 0 && (
           <Animated.View style={[styles.sheet, { transform: [{ translateX: tx }, { translateY: ty }, { scale: sc }] }]}>
-            <HandwrittenPaper ref={paper} shop={shop} date={L.today} strokes={strokes} rows={rows} width={pw} shadow={c.shadow}>
+            <HandwrittenPaper ref={paper} shop={shop} date={L.today} strokes={strokes} rows={rows} printed={shown} width={pw} shadow={c.shadow}>
               {(live !== '' || cursor) && (
                 <Svg width={pw} height={pageH} viewBox={`0 0 ${PAPER.w} ${ph}`} style={StyleSheet.absoluteFill} pointerEvents="none">
                   {live !== '' && <Path d={live} fill="none" stroke={INKS[ink]} strokeWidth={PEN_WIDTHS[width]} strokeLinecap="round" strokeLinejoin="round" />}
@@ -486,5 +568,6 @@ const styles = StyleSheet.create({
   sheet: { position: 'absolute', left: 0, top: 0, transformOrigin: 'left top' },
   track: { position: 'absolute', right: 3, top: space.s3, bottom: space.s3, width: 4, borderRadius: 2 },
   thumb: { position: 'absolute', left: 0, right: 0, borderRadius: 2 },
+  calc: { minWidth: 64, height: 48, paddingHorizontal: 4, borderRadius: 12, borderWidth: 2, alignItems: 'center', justifyContent: 'center', gap: 2 },
   fit: { position: 'absolute', right: space.s3, bottom: space.s3, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: space.s3, minHeight: 44, borderRadius: 22 },
 });

@@ -146,6 +146,8 @@ export interface HandwrittenReceipt extends BaseRecord {
   marks?: string[];
   /** He looked at the marks and said it is fine. */
   checked?: boolean;
+  /** Line totals (by row) and TOPLAM the phone worked out and printed on it as it was sent. */
+  printed?: { amounts: Record<string, Kurus>; total: Kurus | null };
 }
 
 export type PartyKind = 'musteri' | 'tedarikci';
@@ -212,6 +214,8 @@ export interface Settings {
   productGroups: string[];
   /** Set once the one-off shop-name upgrade has run (lib/documents.ts seedShopName). */
   shopNameSeeded?: boolean;
+  /** Elle fiş: print Tutar and TOPLAM as he writes. Missing means on. */
+  autoTotals?: boolean;
 }
 
 export interface LedgerData {

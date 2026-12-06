@@ -25,7 +25,7 @@ const Thumb = memo(function Thumb({ r, width }: { r: HandwrittenReceipt; width: 
     >
       {/* A long receipt shows its top, A5-shaped, so the grid stays even; the full one opens on tap. */}
       <View style={{ width, height: (width * PAPER.h) / PAPER.w, overflow: 'hidden' }}>
-        <HandwrittenPaper shop={r.shop} date={r.date} strokes={strokes} rows={r.rows} width={width} />
+        <HandwrittenPaper shop={r.shop} date={r.date} strokes={strokes} rows={r.rows} printed={r.printed} width={width} />
       </View>
       {(r.rows ?? ROWS) > ROWS && <Text style={[type.bodySmall, { color: c.ink3, textAlign: 'center', fontSize: 12 }]}>Uzun fiş</Text>}
       <Text style={[type.bodySmall, { color: c.ink2, textAlign: 'center', fontVariant: ['tabular-nums'] }]}>{formatClock(r.sentAt)}</Text>

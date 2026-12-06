@@ -123,6 +123,24 @@ export function formSvg(opts: { shop: string[]; date: string; fonts: FormFonts; 
   return out.join('');
 }
 
+/**
+ * Worked-out line totals and TOPLAM (autoTotals.ts) as printed text, right-aligned in their cells.
+ * `amounts` is by row number, in kuruş; `format` writes an amount ("1.250", "12,50").
+ */
+export function printedSvg(p: { amounts: Record<string, number>; total: number | null }, opts: { fonts: FormFonts; rows?: number; format: (k: number) => string }): string {
+  const { regular, bold, boldWeight } = opts.fonts;
+  const rows = opts.rows ?? ROWS;
+  const text = (y: number, s: string, size: number, b: boolean) =>
+    `<text x="${n(RIGHT - 6)}" y="${n(y)}" font-family="${esc(b ? bold : regular)}"${b && boldWeight ? ' font-weight="bold"' : ''} font-size="${size}" fill="#15171c" text-anchor="end">${esc(s)}</text>`;
+  const out: string[] = [];
+  for (const [row, k] of Object.entries(p.amounts)) {
+    const r = Number(row);
+    if (Number.isInteger(r) && r >= 0 && r < rows) out.push(text(TABLE_TOP + HEAD_H + r * ROW_H + ROW_H * 0.64, opts.format(k), 12, false));
+  }
+  if (p.total !== null) out.push(text(tableBottom(rows) + 26, opts.format(p.total), 13, true));
+  return out.join('');
+}
+
 /** A smooth path through the points (midpoint quadratic curves); a single tap draws a dot. */
 export function strokePath(points: number[]): string {
   if (points.length < 2) return '';

@@ -36,6 +36,12 @@ function parseShop(x: unknown): ShopInfo | undefined {
 const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
 const isStr = (x: unknown) => typeof x === 'string';
 const isKurus = (x: unknown) => Number.isSafeInteger(x) && (x as number) >= 0;
+/** Tutar and TOPLAM printed on a handwritten receipt: amounts by row number, and the sum or null. */
+const isPrinted = (x: unknown) => {
+  const p = x as { amounts?: unknown; total?: unknown } | null;
+  if (!p || typeof p !== 'object' || !p.amounts || typeof p.amounts !== 'object') return false;
+  return Object.entries(p.amounts).every(([k, v]) => /^\d+$/.test(k) && isKurus(v)) && (p.total === null || isKurus(p.total));
+};
 const isDate = (x: unknown) => isStr(x) && /^\d{4}-\d{2}-\d{2}$/.test(x as string);
 const baseOk = (r: Record<string, unknown>) =>
   isStr(r.id) && Number.isFinite(r.createdAt) && Number.isFinite(r.updatedAt) && (r.deletedAt === null || Number.isFinite(r.deletedAt));
@@ -73,7 +79,7 @@ export function readBackup(raw: unknown): BackupFile {
         : check<HandwrittenReceipt>(
             d.handwritten,
             'elle yazılan fişler',
-            (r) => isStr(r.ink) && isDate(r.date) && Array.isArray(r.shop) && r.shop.every(isStr) && Number.isFinite(r.sentAt) && (r.marks === undefined || (Array.isArray(r.marks) && r.marks.every(isStr))) && (r.rows === undefined || (Number.isInteger(r.rows) && (r.rows as number) >= 1 && (r.rows as number) <= 64)),
+            (r) => isStr(r.ink) && isDate(r.date) && Array.isArray(r.shop) && r.shop.every(isStr) && Number.isFinite(r.sentAt) && (r.marks === undefined || (Array.isArray(r.marks) && r.marks.every(isStr))) && (r.rows === undefined || (Number.isInteger(r.rows) && (r.rows as number) >= 1 && (r.rows as number) <= 64)) && (r.printed === undefined || isPrinted(r.printed)),
           ),
   };
   return {

@@ -35,7 +35,7 @@ export default function HandwrittenReceiptView() {
     if (busy) return;
     setBusy(true);
     try {
-      const ok = await sendHandwritten(how, { shop: r.shop, date: r.date, strokes, rows: r.rows }, paper, handwrittenFileName(r.date, new Date(r.sentAt)));
+      const ok = await sendHandwritten(how, { shop: r.shop, date: r.date, strokes, rows: r.rows, printed: r.printed }, paper, handwrittenFileName(r.date, new Date(r.sentAt)));
       if (!ok) toast('Bu telefonda paylaşma açılamadı.');
     } catch {
       toast(how === 'pdf' ? 'PDF hazırlanamadı. Tekrar deneyin.' : 'Resim hazırlanamadı. Tekrar deneyin.');
@@ -65,7 +65,7 @@ export default function HandwrittenReceiptView() {
       <Text style={[type.bodySmall, { color: c.ink3, paddingHorizontal: space.s1 }]}>
         {formatDayHeading(r.date, L.today)} · {formatClock(r.sentAt)} gönderildi
       </Text>
-      <HandwrittenPaper ref={paper} shop={r.shop} date={r.date} strokes={strokes} rows={r.rows} width={width - 2 * space.s4} shadow={c.shadow} />
+      <HandwrittenPaper ref={paper} shop={r.shop} date={r.date} strokes={strokes} rows={r.rows} printed={r.printed} width={width - 2 * space.s4} shadow={c.shadow} />
       <HandwrittenBooking receipt={r} />
     </Screen>
   );
