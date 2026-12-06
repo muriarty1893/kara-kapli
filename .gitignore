@@ -11,3 +11,4 @@ dev-dist
 .impeccable/
 mobile/android/
 mobile/ios/
+mobile/modules/*/android/build/
