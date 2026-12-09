@@ -214,8 +214,9 @@ export async function init() {
   // One-off upgrade: phones already in use keep the shop name their documents showed.
   const seeded = seedShopName(data.settings);
   if (seeded) {
-    await db.saveSettings(seeded);
-    data.settings = seeded;
+    const old = (data.settings ?? {}) as Record<string, unknown>;
+    const diff = Object.fromEntries(Object.entries(seeded).filter(([k, v]) => old[k] !== v)) as Partial<Settings>;
+    data.settings = await db.patchSettings(diff, false, seeded);
   }
   set({ ...loadedPatch(data, cats), ready: true, today: todayISO() });
   setInterval(() => {
@@ -584,9 +585,11 @@ export async function removeCategory(id: string) {
 
 export async function updateSettings(patch: Partial<Settings>) {
   const shared = isCloudOn() && SHARED_SETTINGS_KEYS.some((k) => k in patch);
-  const next = { ...state.settings, ...patch, ...(shared ? { sharedUpdatedAt: Date.now() } : {}) };
-  set({ settings: next });
-  await db.saveSettings(next, shared);
+  const stamped = shared ? { ...patch, sharedUpdatedAt: Date.now() } : patch;
+  // Optimistic for the screen; the database copy is re-read and patched, so a sync's changes to other keys survive.
+  set({ settings: { ...state.settings, ...stamped } });
+  const saved = await db.patchSettings(stamped, shared, state.settings);
+  set({ settings: { ...DEFAULT_SETTINGS, ...saved, shop: { ...EMPTY_SHOP, ...(saved.shop ?? {}) } } });
 }
 
 export function snapshot(): LedgerData {

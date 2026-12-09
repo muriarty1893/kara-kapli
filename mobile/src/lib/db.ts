@@ -1,4 +1,5 @@
 import * as SQLite from 'expo-sqlite';
+import { createMutex } from './mutex';
 import { mergeShopSettings, SHOP_RECORD_ID, shopSettingsWire, takeRemote, toWire } from './sync';
 import type { SyncPort, WireRecord } from './sync';
 import type { Account, Category, Cheque, Entry, HandwrittenReceipt, LedgerData, Party, Product, Settings, StockCount } from './types';
@@ -24,6 +25,10 @@ type RecordOf<S extends RecordStore> = S extends 'entries'
 let dbp: Promise<SQLite.SQLiteDatabase> | null = null;
 
 // While on, every record write is marked dirty so the next sync sends it. Task 6 turns this on and off.
+// One connection is shared by the app and the background sync, and a transaction is just BEGIN/COMMIT on it,
+// so every write goes through this lock (and never calls another locked function from inside).
+const lock = createMutex();
+
 let tracking = false;
 let onChange: (() => void) | undefined;
 
@@ -79,33 +84,52 @@ async function put(d: SQLite.SQLiteDatabase, store: RecordStore, r: { id: string
 }
 
 export async function putRecord<S extends RecordStore>(store: S, value: RecordOf<S>) {
-  await put(await db(), store, value);
+  const d = await db();
+  await lock(() => put(d, store, value));
   if (tracking) onChange?.();
 }
 
 export async function putMany<S extends RecordStore>(store: S, values: RecordOf<S>[]) {
   const d = await db();
-  await d.withTransactionAsync(async () => {
-    for (const v of values) await put(d, store, v);
-  });
+  await lock(() =>
+    d.withTransactionAsync(async () => {
+      for (const v of values) await put(d, store, v);
+    }),
+  );
   if (tracking) onChange?.();
 }
 
 export async function deleteMany(store: RecordStore, ids: string[]) {
   const d = await db();
-  await d.withTransactionAsync(async () => {
-    for (const id of ids) await d.runAsync('DELETE FROM records WHERE store = ? AND id = ?', store, id);
-  });
+  await lock(() =>
+    d.withTransactionAsync(async () => {
+      for (const id of ids) await d.runAsync('DELETE FROM records WHERE store = ? AND id = ?', store, id);
+    }),
+  );
 }
 
-/** `shared` says a shop-wide key changed: the shop record is then marked for the next sync. */
-export async function saveSettings(s: Settings, shared = false) {
+async function readSettings(d: SQLite.SQLiteDatabase): Promise<Settings | null> {
+  const row = await d.getFirstAsync<{ value: string }>('SELECT value FROM meta WHERE key = ?', 'settings');
+  return row ? (JSON.parse(row.value) as Settings) : null;
+}
+
+/**
+ * Applies only the patch's keys to the stored settings and returns the merged object. Re-reading inside the
+ * lock means a sync that changed other keys (sharedUpdatedAt, a pulled shop name) is never reverted.
+ * `shared` marks the shop record for the next sync. `fallback` is used when nothing is stored yet.
+ */
+export async function patchSettings(patch: Partial<Settings>, shared = false, fallback?: Settings): Promise<Settings> {
   const d = await db();
-  await d.withTransactionAsync(async () => {
-    await d.runAsync('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)', 'settings', JSON.stringify(s));
-    if (shared) await d.runAsync('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)', 'shopDirty', '1');
+  const merged = await lock(async () => {
+    const next = { ...((await readSettings(d)) ?? fallback ?? ({} as Settings)), ...patch };
+    await d.withTransactionAsync(async () => {
+      await d.runAsync('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)', 'settings', JSON.stringify(next));
+      if (shared) await d.runAsync('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)', 'shopDirty', '1');
+    });
+    return next;
   });
   if (shared && tracking) onChange?.();
+  return merged;
 }
 
 export async function getMeta(key: string): Promise<string | null> {
@@ -116,39 +140,39 @@ export async function getMeta(key: string): Promise<string | null> {
 
 export async function setMeta(key: string, value: string | null) {
   const d = await db();
-  if (value === null) await d.runAsync('DELETE FROM meta WHERE key = ?', key);
-  else await d.runAsync('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)', key, value);
+  await lock(async () => {
+    if (value === null) await d.runAsync('DELETE FROM meta WHERE key = ?', key);
+    else await d.runAsync('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)', key, value);
+  });
 }
 
 /** Marks every record, and the shop settings, for sending (first sync after turning cloud on). */
 export async function markAllDirty() {
   const d = await db();
-  await d.withTransactionAsync(async () => {
-    await d.runAsync('UPDATE records SET dirty = 1');
-    const row = await d.getFirstAsync<{ value: string }>('SELECT value FROM meta WHERE key = ?', 'settings');
-    if (row) {
-      const s = { ...(JSON.parse(row.value) as Settings), sharedUpdatedAt: Date.now() };
-      await d.runAsync('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)', 'settings', JSON.stringify(s));
-      await d.runAsync('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)', 'shopDirty', '1');
-    }
-  });
+  await lock(() =>
+    d.withTransactionAsync(async () => {
+      await d.runAsync('UPDATE records SET dirty = 1');
+      const cur = await readSettings(d);
+      if (cur) {
+        await d.runAsync('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)', 'settings', JSON.stringify({ ...cur, sharedUpdatedAt: Date.now() }));
+        await d.runAsync('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)', 'shopDirty', '1');
+      }
+    }),
+  );
 }
 
 /** Replaces every record in one transaction, so a failed restore leaves the old data intact. Rows are written clean. */
 export async function replaceAll(data: LedgerData, settings: Settings) {
   const d = await db();
-  await d.withTransactionAsync(async () => {
-    await d.runAsync('DELETE FROM records');
-    for (const store of STORES) {
-      for (const r of data[store] ?? []) await put(d, store, r, false);
-    }
-    await d.runAsync('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)', 'settings', JSON.stringify(settings));
-  });
-}
-
-async function readSettings(d: SQLite.SQLiteDatabase): Promise<Settings | null> {
-  const row = await d.getFirstAsync<{ value: string }>('SELECT value FROM meta WHERE key = ?', 'settings');
-  return row ? (JSON.parse(row.value) as Settings) : null;
+  await lock(() =>
+    d.withTransactionAsync(async () => {
+      await d.runAsync('DELETE FROM records');
+      for (const store of STORES) {
+        for (const r of data[store] ?? []) await put(d, store, r, false);
+      }
+      await d.runAsync('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)', 'settings', JSON.stringify(settings));
+    }),
+  );
 }
 
 /** The SQLite side of SyncPort. Follows the same rules as memoryPort in sync.ts, which is what the tests cover. */
@@ -171,7 +195,7 @@ export function syncPort(): SyncPort {
     },
     async markClean(sent) {
       const d = await db();
-      await d.withTransactionAsync(async () => {
+      await lock(() => d.withTransactionAsync(async () => {
         for (const w of sent) {
           if (w.store === 'shop') {
             if (w.id !== SHOP_RECORD_ID) continue;
@@ -181,12 +205,12 @@ export function syncPort(): SyncPort {
           }
           await d.runAsync('UPDATE records SET dirty = 0 WHERE store = ? AND id = ? AND updated_at = ?', w.store, w.id, w.updatedAt);
         }
-      });
+      }));
     },
     async applyRemote(recs) {
       const d = await db();
       let n = 0;
-      await d.withTransactionAsync(async () => {
+      await lock(() => d.withTransactionAsync(async () => {
         for (const w of recs) {
           if (w.store === 'shop') {
             if (w.id !== SHOP_RECORD_ID) continue;
@@ -210,7 +234,7 @@ export function syncPort(): SyncPort {
           await d.runAsync('INSERT OR REPLACE INTO records (store, id, data, updated_at, dirty) VALUES (?, ?, ?, ?, 0)', w.store, w.id, w.data, w.updatedAt);
           n++;
         }
-      });
+      }));
       return n;
     },
     async getCursor() {
