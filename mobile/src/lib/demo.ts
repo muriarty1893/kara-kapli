@@ -1,6 +1,7 @@
 import { addDays } from './dates';
 import { newId } from './ids';
 import { itemsTotal } from './ledger';
+import { nextStamp } from './sync';
 import type { Category, Cheque, Entry, EntryType, Kurus, LedgerData, Party, PayMethod, Product, ProductUnit, SaleItem, StockCount } from './types';
 
 /**
@@ -222,4 +223,19 @@ export function fillDemoCosts(data: Pick<LedgerData, 'products' | 'entries'>): {
       items: e.items!.map((i) => (i.unitCost === undefined && i.productId && costById.has(i.productId) ? { ...i, unitCost: costById.get(i.productId)! } : i)),
     }));
   return { products, entries };
+}
+
+type DemoFlagged = { id: string; demo?: boolean; deletedAt: number | null; updatedAt: number };
+
+/**
+ * With the cloud on, removed example records are marked deleted instead of erased, so the removal reaches
+ * the shop's other phones (an erased row is never sent).
+ */
+export function demoTombstones<T extends DemoFlagged>(list: readonly T[], now: number): T[] {
+  return list.filter((r) => r.demo && r.deletedAt === null).map((r) => ({ ...r, deletedAt: now, updatedAt: nextStamp(r.updatedAt, now) }));
+}
+
+/** Removed example records are gone for him; unlike a cancelled (İPTAL) sale, they never show. */
+export function dropRemovedDemo<T extends DemoFlagged>(list: readonly T[]): T[] {
+  return list.filter((r) => !(r.demo && r.deletedAt !== null));
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bookPlan } from './handwrittenBook';
+import { bookedEntryId, bookPlan } from './handwrittenBook';
 import type { Meaning, MeantLine } from './inkInterpret';
 import type { Product } from './types';
 
@@ -70,5 +70,17 @@ describe('bookPlan', () => {
 
   it('makes nothing from an empty table', () => {
     expect(bookPlan(meaning([]), ctx)).toEqual([]);
+  });
+});
+
+describe('bookedEntryId', () => {
+  it('is the same on every phone for one receipt and role, so two phones reading it make one sale', () => {
+    expect(bookedEntryId('r1', 'satis')).toBe(bookedEntryId('r1', 'satis'));
+    expect(bookedEntryId('r1', 'tahsilat:nakit')).toBe('fis-r1-tahsilat-nakit');
+  });
+
+  it('differs per role and per receipt', () => {
+    const ids = [bookedEntryId('r1', 'satis'), bookedEntryId('r1', 'iade'), bookedEntryId('r1', 'tahsilat:kart'), bookedEntryId('r2', 'satis')];
+    expect(new Set(ids).size).toBe(4);
   });
 });

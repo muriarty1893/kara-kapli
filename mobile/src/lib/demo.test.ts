@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { buildDemo, fillDemoCosts } from './demo';
+import { buildDemo, demoTombstones, dropRemovedDemo, fillDemoCosts } from './demo';
 import { grossProfit, itemsTotal } from './ledger';
 import { stockLevels } from './stock';
 import type { Entry, Product } from './types';
@@ -53,5 +53,21 @@ describe('example data', () => {
     expect(grossProfit(filled.entries, '0000-01-01', '9999-12-31')).toEqual(grossProfit(entries.filter((e) => e.items?.length), '0000-01-01', '9999-12-31'));
     // Running it again changes nothing.
     expect(fillDemoCosts({ products: filled.products, entries: filled.entries })).toEqual({ products: [], entries: [] });
+  });
+});
+
+describe('removing example data with the cloud on', () => {
+  const rec = (id: string, demo: boolean, deletedAt: number | null = null) => ({ id, demo, deletedAt, updatedAt: 100 });
+
+  it('marks only live example records deleted, with a newer stamp, so the removal syncs', () => {
+    const t = demoTombstones([rec('a', true), rec('b', false), rec('c', true, 50)], 1000);
+    expect(t.map((r) => r.id)).toEqual(['a']);
+    expect(t[0]).toMatchObject({ deletedAt: 1000, demo: true });
+    expect(t[0]!.updatedAt).toBeGreaterThan(100);
+  });
+
+  it('keeps removed example records off the screens, but not real cancelled ones', () => {
+    const kept = dropRemovedDemo([rec('a', true, 5), rec('b', true), rec('c', false, 5)]);
+    expect(kept.map((r) => r.id)).toEqual(['b', 'c']);
   });
 });

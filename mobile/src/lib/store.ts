@@ -1,10 +1,11 @@
 import { useSyncExternalStore } from 'react';
 import * as db from './db';
+import { bookedEntryId } from './handwrittenBook';
 import { todayISO } from './dates';
 import { newId } from './ids';
 import { loadStable, nextStamp, SHARED_SETTINGS_KEYS } from './sync';
 import { accountBalances, isActive, kasaBalance, partyBalances, receivables } from './ledger';
-import { fillDemoCosts } from './demo';
+import { demoTombstones, dropRemovedDemo, fillDemoCosts } from './demo';
 import { EMPTY_SHOP, seedShopName } from './documents';
 import type { CostChange } from './purchase';
 import { stockLevels } from './stock';
@@ -196,13 +197,13 @@ function defaultCategories(): Category[] {
 
 function loadedPatch(data: Awaited<ReturnType<typeof db.loadAll>>, categories: Category[]): Partial<State> {
   return {
-    entries: data.entries,
-    parties: data.parties,
-    cheques: data.cheques,
+    entries: dropRemovedDemo(data.entries),
+    parties: dropRemovedDemo(data.parties),
+    cheques: dropRemovedDemo(data.cheques),
     categories,
-    products: data.products,
+    products: dropRemovedDemo(data.products),
     accounts: data.accounts,
-    stockCounts: data.stockCounts,
+    stockCounts: dropRemovedDemo(data.stockCounts),
     handwritten: data.handwritten,
     settings: { ...DEFAULT_SETTINGS, ...(data.settings ?? {}), shop: { ...EMPTY_SHOP, ...(data.settings?.shop ?? {}) } },
   };
@@ -395,8 +396,10 @@ export async function bookHandwritten(id: string, inkRead: string, plan: { role:
   const saved: Entry[] = [];
   let entries = state.entries;
   for (const p of plan) {
-    const prev = before[p.role] ? entries.find((e) => e.id === before[p.role]) : undefined;
-    const e = stamp({ ...p.entry, deletedAt: null, id: prev?.id, createdAt: prev?.createdAt }, entries) as Entry;
+    // Receipts booked before 1.9 keep their random ids; new bookings use the fixed one (see bookedEntryId).
+    const prevId = before[p.role] ?? bookedEntryId(h.id, p.role);
+    const prev = entries.find((e) => e.id === prevId);
+    const e = stamp({ ...p.entry, deletedAt: null, id: prevId, createdAt: prev?.createdAt }, entries) as Entry;
     entries = upsert(entries, e);
     saved.push(e);
     booked[p.role] = e.id;
@@ -673,11 +676,21 @@ export async function addData(data: Partial<LedgerData>) {
 
 /** Removes example data for good (it was never his). Real records are untouched. */
 export async function removeDemo() {
-  await db.deleteMany('entries', state.entries.filter((e) => e.demo).map((e) => e.id));
-  await db.deleteMany('parties', state.parties.filter((p) => p.demo).map((p) => p.id));
-  await db.deleteMany('cheques', state.cheques.filter((c) => c.demo).map((c) => c.id));
-  await db.deleteMany('products', state.products.filter((p) => p.demo).map((p) => p.id));
-  await db.deleteMany('stockCounts', state.stockCounts.filter((c) => c.demo).map((c) => c.id));
+  if (isCloudOn()) {
+    // Marked deleted, not erased, so the other phones of the shop lose them too.
+    const now = Date.now();
+    await db.putMany('entries', demoTombstones(state.entries, now));
+    await db.putMany('parties', demoTombstones(state.parties, now));
+    await db.putMany('cheques', demoTombstones(state.cheques, now));
+    await db.putMany('products', demoTombstones(state.products, now));
+    await db.putMany('stockCounts', demoTombstones(state.stockCounts, now));
+  } else {
+    await db.deleteMany('entries', state.entries.filter((e) => e.demo).map((e) => e.id));
+    await db.deleteMany('parties', state.parties.filter((p) => p.demo).map((p) => p.id));
+    await db.deleteMany('cheques', state.cheques.filter((c) => c.demo).map((c) => c.id));
+    await db.deleteMany('products', state.products.filter((p) => p.demo).map((p) => p.id));
+    await db.deleteMany('stockCounts', state.stockCounts.filter((c) => c.demo).map((c) => c.id));
+  }
   set({
     stockCounts: state.stockCounts.filter((c) => !c.demo),
     entries: state.entries.filter((e) => !e.demo),

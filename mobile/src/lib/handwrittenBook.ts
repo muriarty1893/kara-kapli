@@ -10,6 +10,14 @@ export type BookRole = 'satis' | 'iade' | `tahsilat:${PayMethod}`;
 
 export type BookedEntry = Omit<Entry, 'id' | 'createdAt' | 'updatedAt' | 'deletedAt'>;
 
+/**
+ * The id of the record a receipt books for one role. Fixed, not random: two phones of a shop that both
+ * read the same receipt write the same records, and sync merges them into one instead of a second sale.
+ */
+export function bookedEntryId(receiptId: string, role: string): string {
+  return `fis-${receiptId}-${role.replace(/[^a-zA-Z0-9]/g, '-')}`;
+}
+
 export const HANDWRITTEN_NOTE = 'Elle fiş';
 
 /** A line's sum as written; worked out from Miktar × Birim fiyatı when Tutarı was left empty. */
