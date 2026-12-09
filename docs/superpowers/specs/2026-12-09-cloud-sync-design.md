@@ -118,6 +118,8 @@ CREATE INDEX records_pull ON records(shop_id, seq);
 5. **Phones list** (`GET/DELETE /v1/devices`): every phone sees all phones of the shop (Google
    name, phone label, last seen) and can remove any of them, for example a lost phone. A
    removed token gets 401, and that phone drops back to local-only, keeping its local copy.
+   Removing another account's last phone also deletes that account's membership, so it cannot
+   recover back in (only a fresh invite brings it back); removing your own phone keeps membership.
 6. **Recover** (`POST /v1/recover`, with the Google token, body `{label, shopId?}`): a Google
    account that is already a member of a shop gets a new device in it without an invite. This is
    the way back after a lost phone, a forgotten PIN, leaving from the last phone, or a lost token.

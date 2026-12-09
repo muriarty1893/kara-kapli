@@ -214,7 +214,50 @@ describe('recover', () => {
     expect(list.find((d) => d.self)).toMatchObject({ id: b.deviceId, label: 'Yeni tel', name: 'N-g1' });
   });
 
-  it('works after every device of the shop was removed', async () => {
+  it('removing another account\'s last phone locks it out of recover', async () => {
+    const a = await createShop('g1');
+    const b = (await (await join('g2', await invite(a.token))).json()) as Created;
+    expect((await call('DELETE', `/v1/devices/${b.deviceId}`, a.token)).status).toBe(204);
+    const r = await recover('g2');
+    expect(r.status).toBe(404);
+    expect(await r.json()).toEqual({ error: 'not_found' });
+    expect((await recover('g2', { label: 'x', shopId: a.shopId })).status).toBe(404);
+    // the owner is untouched
+    expect((await recover('g1')).status).toBe(201);
+  });
+
+  it('removing another account\'s phone while it has another active phone keeps membership', async () => {
+    const a = await createShop('g1');
+    const b1 = (await (await join('g2', await invite(a.token), 'B1')).json()) as Created;
+    expect((await join('g2', await invite(a.token), 'B2')).status).toBe(201);
+    expect((await call('DELETE', `/v1/devices/${b1.deviceId}`, a.token)).status).toBe(204);
+    const r = await recover('g2');
+    expect(r.status).toBe(201);
+    expect(((await r.json()) as Created).shopId).toBe(a.shopId);
+  });
+
+  it('removing your own phone keeps you able to recover', async () => {
+    const a = await createShop('g1');
+    const b = (await (await join('g2', await invite(a.token))).json()) as Created;
+    expect((await call('DELETE', `/v1/devices/${b.deviceId}`, b.token)).status).toBe(204);
+    const r = await recover('g2');
+    expect(r.status).toBe(201);
+    expect(((await r.json()) as Created).shopId).toBe(a.shopId);
+  });
+
+  it('a locked-out account can come back only through a fresh invite', async () => {
+    const a = await createShop('g1');
+    const b = (await (await join('g2', await invite(a.token))).json()) as Created;
+    await call('DELETE', `/v1/devices/${b.deviceId}`, a.token);
+    expect((await recover('g2')).status).toBe(404);
+    const back = await join('g2', await invite(a.token));
+    expect(back.status).toBe(201);
+    expect((await recover('g2')).status).toBe(201);
+    const { devices: list } = await devices(a.token);
+    expect(list.find((d) => d.label === 'Tel 2')).toMatchObject({ name: 'N-g2', email: 'g2@x.y' });
+  });
+
+  it('works after every device of the shop was removed (own removals)', async () => {
     const a = await createShop('g1');
     expect((await call('DELETE', `/v1/devices/${a.deviceId}`, a.token)).status).toBe(204);
     const r = await recover('g1');

@@ -131,12 +131,23 @@ export const listDevices: Handler = async (req, env, deps) => {
 export const removeDevice: Handler = async (req, env, deps, params) => {
   const ctx = await authDevice(req, env, deps.now());
   if (!ctx) return fail(401, 'unauthorized');
-  const res = await env.DB.prepare(
-    'UPDATE devices SET revoked_at = ? WHERE id = ? AND shop_id = ? AND revoked_at IS NULL',
-  )
-    .bind(deps.now(), params.id ?? '', ctx.shopId)
-    .run();
-  if (res.meta.changes === 0) return fail(404, 'not_found');
+  const now = deps.now();
+  const id = params.id ?? '';
+  // Removing someone else's last phone also takes away their membership, so they cannot "Defterimi geri getir"
+  // back in; only a fresh invite does that. Removing your own phone (leave, "Unuttum") keeps it, so you can.
+  // One batch (one transaction); the delete only follows a revoke made by this very request (revoked_at = now).
+  const [res] = await env.DB.batch([
+    env.DB.prepare('UPDATE devices SET revoked_at = ?1 WHERE id = ?2 AND shop_id = ?3 AND revoked_at IS NULL').bind(now, id, ctx.shopId),
+    env.DB.prepare(
+      `DELETE FROM members
+        WHERE shop_id = ?3
+          AND google_sub = (SELECT google_sub FROM devices WHERE id = ?2 AND shop_id = ?3 AND revoked_at = ?1)
+          AND google_sub <> ?4
+          AND NOT EXISTS (SELECT 1 FROM devices d
+                           WHERE d.shop_id = ?3 AND d.google_sub = members.google_sub AND d.revoked_at IS NULL)`,
+    ).bind(now, id, ctx.shopId, ctx.sub),
+  ]);
+  if (res!.meta.changes === 0) return fail(404, 'not_found');
   return new Response(null, { status: 204 });
 };
 
