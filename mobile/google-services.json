@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "264478644304",
+    "project_id": "hesap-defteri-push",
+    "storage_bucket": "hesap-defteri-push.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:264478644304:android:9a2c0eddef99faddb35955",
+        "android_client_info": {
+          "package_name": "com.karakapli.defter"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBE4i7oQImbIdYwlgb1vs6bU5JvL2lWf-U"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
