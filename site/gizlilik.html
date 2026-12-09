@@ -52,6 +52,7 @@
         <li>Ayarlardaki dükkân bilgileri: ad, telefon, adres ve vergi bilgileri.</li>
         <li>Giriş yaptığınız Google hesabının adı ve e-posta adresi.</li>
         <li>Telefon adları ve telefonların en son ne zaman bağlandığı.</li>
+        <li>Her telefonun uyandırma sinyali için kullandığı bildirim kimliği (Firebase).</li>
       </ul>
       <p>Buluta gönderilmeyenler: PIN kodunuz ve her telefona özel tercihler. Bunlar telefonda kalır.</p>
 
@@ -59,10 +60,10 @@
       <p>Tek amaç, defterinizi yedeklemek ve dükkânın telefonlarını birbiriyle eşitlemektir. Reklam, profil çıkarma ya da başka bir amaç yoktur.</p>
 
       <h2>Nerede saklanır?</h2>
-      <p>Veriler Cloudflare altyapısında saklanır (Workers ve D1). Sunucu konumu olarak Avrupa tercih edilir. Bu bir tercihtir; Cloudflare verinin tam olarak hangi veri merkezinde duracağını garanti etmez. Giriş için Google hesabınız kullanılır. Google şifreniz bize ulaşmaz.</p>
+      <p>Veriler Cloudflare altyapısında saklanır (Workers ve D1). Sunucu konumu olarak Avrupa tercih edilir. Bu bir tercihtir; Cloudflare verinin tam olarak hangi veri merkezinde duracağını garanti etmez. Giriş için Google hesabınız kullanılır. Google şifreniz bize ulaşmaz. Telefonlar arası anında eşitleme için Google Firebase Cloud Messaging üzerinden içeriksiz bir uyandırma sinyali gönderilir; bu sinyal defter kayıtlarınızı taşımaz.</p>
 
       <h2>Kimlerle paylaşılır?</h2>
-      <p>Verileriniz satılmaz ve başkalarıyla paylaşılmaz. Yalnızca altyapıyı çalıştıran Cloudflare (saklama) ve Google (giriş) hizmetleri kullanılır. Aynı dükkâna katılan telefonlar ve o dükkânın Google hesapları dükkânın kayıtlarını görür; bir telefonu QR ile yalnızca güvendiğiniz kişiye bağlayın.</p>
+      <p>Verileriniz satılmaz ve başkalarıyla paylaşılmaz. Yalnızca altyapıyı çalıştıran Cloudflare (saklama) ve Google (giriş ve uyandırma sinyali) hizmetleri kullanılır. Aynı dükkâna katılan telefonlar ve o dükkânın Google hesapları dükkânın kayıtlarını görür; bir telefonu QR ile yalnızca güvendiğiniz kişiye bağlayın.</p>
 
       <h2>Hukuki sebep</h2>
       <p>Bulut yedek açık rızanıza dayanır. Kendiniz açarsınız, istediğiniz zaman kapatırsınız.</p>

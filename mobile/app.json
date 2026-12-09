@@ -28,7 +28,8 @@
       ],
       "permissions": [
         "android.permission.REQUEST_INSTALL_PACKAGES"
-      ]
+      ],
+      "googleServicesFile": "./google-services.json"
     },
     "plugins": [
       "expo-router",
@@ -68,7 +69,8 @@
         {
           "iosUrlScheme": "com.googleusercontent.apps.placeholder"
         }
-      ]
+      ],
+      "expo-notifications"
     ],
     "scheme": "karakapli",
     "backgroundColor": "#edf1f7",

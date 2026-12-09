@@ -10,6 +10,7 @@ import { bookPending } from '../lib/handwrittenReader';
 import { AppState, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { startCloud } from '../lib/cloud';
+import { registerPush } from '../lib/push';
 import { getState, initOnce, useStore } from '../lib/store';
 import { DialogHost, SnackHost } from '../ui/feedback';
 import { LockScreen } from '../ui/LockScreen';
@@ -43,7 +44,9 @@ export default function RootLayout() {
     let stopCloud: (() => void) | undefined;
     let gone = false;
     void initOnce().then(() => {
-      if (!gone) stopCloud = startCloud();
+      if (gone) return;
+      stopCloud = startCloud();
+      void registerPush();
     });
     return () => {
       gone = true;
