@@ -11,6 +11,7 @@ export const TEST_NOW = 1_800_000_000_000;
 export const testDeps: Deps = {
   jwks: createLocalJWKSet({ keys: [jwk] }),
   now: () => TEST_NOW,
+  fetch: () => Promise.reject(new Error('no network in tests')),
 };
 
 export async function googleToken(

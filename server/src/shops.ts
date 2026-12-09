@@ -186,3 +186,23 @@ export const recoverShop: Handler = async (req, env, deps) => {
   await (await dev.stmt).run();
   return json({ shopId: shop.id, deviceId: dev.deviceId, token: dev.token }, 201);
 };
+
+const MAX_PUSH_TOKEN = 4096;
+
+// This phone's FCM token (or null to forget it). A token another row holds moves here: a phone that joined
+// again under a new device row must be woken once, not twice.
+export const setPushToken: Handler = async (req, env, deps) => {
+  const ctx = await authDevice(req, env, deps.now());
+  if (!ctx) return fail(401, 'unauthorized');
+  const body = await readBody(req);
+  const token = body?.token;
+  if (!(token === null || (typeof token === 'string' && token.length > 0 && token.length <= MAX_PUSH_TOKEN))) {
+    return fail(400, 'bad_request');
+  }
+  const stmts = [env.DB.prepare('UPDATE devices SET push_token = ? WHERE id = ?').bind(token, ctx.deviceId)];
+  if (token !== null) {
+    stmts.unshift(env.DB.prepare('UPDATE devices SET push_token = NULL WHERE push_token = ? AND id != ?').bind(token, ctx.deviceId));
+  }
+  await env.DB.batch(stmts);
+  return new Response(null, { status: 204 });
+};
