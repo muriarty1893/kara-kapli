@@ -51,6 +51,16 @@ describe('authDevice', () => {
     const row = await env.DB.prepare('SELECT last_seen FROM devices WHERE id = ?').bind('d1').first<{ last_seen: number }>();
     expect(row!.last_seen).toBe(now);
   });
+  it('throttles last_seen writes to once per 10 minutes', async () => {
+    await seedDevice(env, { token: 'tok' });
+    const seen = async () =>
+      (await env.DB.prepare('SELECT last_seen FROM devices WHERE id = ?').bind('d1').first<{ last_seen: number }>())!.last_seen;
+    await authDevice(req('Bearer tok'), env, now);
+    await authDevice(req('Bearer tok'), env, now + 599_000);
+    expect(await seen()).toBe(now);
+    await authDevice(req('Bearer tok'), env, now + 601_000);
+    expect(await seen()).toBe(now + 601_000);
+  });
 });
 
 describe('router', () => {

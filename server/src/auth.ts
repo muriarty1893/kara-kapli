@@ -54,6 +54,6 @@ export async function authDevice(req: Request, env: Env, now: number): Promise<D
     .bind(hash)
     .first<{ id: string; shop_id: string; google_sub: string }>();
   if (!row) return null;
-  await env.DB.prepare('UPDATE devices SET last_seen = ? WHERE id = ?').bind(now, row.id).run();
+  await env.DB.prepare('UPDATE devices SET last_seen = ? WHERE id = ? AND last_seen < ?').bind(now, row.id, now - 600_000).run();
   return { deviceId: row.id, shopId: row.shop_id, sub: row.google_sub };
 }
