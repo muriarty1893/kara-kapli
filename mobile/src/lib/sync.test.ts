@@ -22,7 +22,7 @@ function fakePort(rows: Record<string, Row>) {
       let n = 0;
       for (const w of recs) {
         const local = rows[w.id];
-        if (takeRemote(local, w)) {
+        if (takeRemote(local && { updatedAt: local.updatedAt, dirty: local.dirty }, w)) {
           rows[w.id] = { id: w.id, updatedAt: w.updatedAt, dirty: false };
           n++;
         }
@@ -58,9 +58,12 @@ describe('toWire', () => {
 describe('takeRemote', () => {
   it('newer and equal remote win, older loses', () => {
     expect(takeRemote(undefined, wire('a', 1))).toBe(true);
-    expect(takeRemote({ updatedAt: 5 }, wire('a', 6))).toBe(true);
-    expect(takeRemote({ updatedAt: 5 }, wire('a', 5))).toBe(true);
-    expect(takeRemote({ updatedAt: 5 }, wire('a', 4))).toBe(false);
+    expect(takeRemote({ updatedAt: 5, dirty: true }, wire('a', 6))).toBe(true);
+    expect(takeRemote({ updatedAt: 5, dirty: true }, wire('a', 5))).toBe(true);
+    expect(takeRemote({ updatedAt: 5, dirty: true }, wire('a', 4))).toBe(false);
+  });
+  it('a clean local row with a future timestamp takes an older remote', () => {
+    expect(takeRemote({ updatedAt: 9_999_999_999_999, dirty: false }, wire('a', 4))).toBe(true);
   });
 });
 
@@ -72,6 +75,9 @@ describe('syncOnce', () => {
     const api = {
       async push(recs: WireRecord[]) {
         pushed.push(...recs);
+        // He edits X again while the push is in flight, so X is dirty at 6 when the pull arrives.
+        rows.X.updatedAt = 6;
+        rows.X.dirty = true;
         return { accepted: recs.length, rejected: [] };
       },
       async pull() {
@@ -79,8 +85,11 @@ describe('syncOnce', () => {
       },
     };
     const res = await syncOnce(port, api);
-    expect(rows.X.updatedAt).toBe(5);
+    expect(rows.X.updatedAt).toBe(6);
+    expect(rows.X.dirty).toBe(true);
     expect(pushed.map((p) => p.id)).toEqual(['X']);
+    await syncOnce(port, api);
+    expect(pushed.map((p) => p.updatedAt)).toEqual([5, 6]);
     expect(rows.Y.updatedAt).toBe(9);
     expect(res.pushed).toBe(1);
   });
@@ -177,6 +186,7 @@ describe('shop settings', () => {
     expect(shopSettingsWire(base)).toBeNull();
     const w = shopSettingsWire({ ...base, sharedUpdatedAt: 4 });
     expect(w?.store).toBe('shop');
+    expect(w?.id).toBe('settings');
     expect(w?.updatedAt).toBe(4);
     expect(JSON.parse(w!.data).businessName).toBe('Eski');
     expect(JSON.parse(w!.data).theme).toBeUndefined();
@@ -184,7 +194,7 @@ describe('shop settings', () => {
 
   it('merges only shared keys', () => {
     const local = { ...base, sharedUpdatedAt: 1 };
-    const remote: WireRecord = { store: 'shop', id: 'shop', data: JSON.stringify({ businessName: 'Yeni', theme: 'light', productGroups: ['b'] }), updatedAt: 2, deleted: false };
+    const remote: WireRecord = { store: 'shop', id: 'settings', data: JSON.stringify({ businessName: 'Yeni', theme: 'light', productGroups: ['b'] }), updatedAt: 2, deleted: false };
     const m = mergeShopSettings(local, remote)!;
     expect(m.businessName).toBe('Yeni');
     expect(m.productGroups).toEqual(['b']);
@@ -194,7 +204,7 @@ describe('shop settings', () => {
   });
 
   it('keeps local when it is newer', () => {
-    const remote: WireRecord = { store: 'shop', id: 'shop', data: '{}', updatedAt: 1, deleted: false };
+    const remote: WireRecord = { store: 'shop', id: 'settings', data: '{}', updatedAt: 1, deleted: false };
     expect(mergeShopSettings({ ...base, sharedUpdatedAt: 2 }, remote)).toBeNull();
   });
 });

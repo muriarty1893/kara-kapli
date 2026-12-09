@@ -17,7 +17,7 @@ export interface WireRecord {
 export const SHARED_SETTINGS_KEYS = ['businessName', 'shop', 'productGroups'] as const;
 
 /** Wire id of the shared-settings record (store 'shop'). */
-export const SHOP_RECORD_ID = 'shop';
+export const SHOP_RECORD_ID = 'settings';
 
 const MAX_RECORD_BYTES = 1_000_000;
 
@@ -65,8 +65,9 @@ export function mergeShopSettings(local: Settings, w: WireRecord): Settings | nu
   return out;
 }
 
-export function takeRemote(local: { updatedAt: number } | undefined, remote: WireRecord): boolean {
-  return !local || remote.updatedAt >= local.updatedAt;
+export function takeRemote(local: { updatedAt: number; dirty: boolean } | undefined, remote: WireRecord): boolean {
+  // A clean row always takes the server copy (the merged truth); only rows with pending local changes are protected.
+  return !local || !local.dirty || remote.updatedAt >= local.updatedAt;
 }
 
 /**
