@@ -10,6 +10,7 @@ import {
   isCancelled,
   joinShop,
   leaveCloud,
+  recoverShop,
   removeDevice,
   useCloudStatus,
   type DeviceInfo,
@@ -99,6 +100,22 @@ export default function CloudScreen() {
     return { ok: true, text: 'Okundu' };
   };
 
+  const startRecover = async () => {
+    if (hasRealBooks()) {
+      const ok = await confirmDialog({
+        title: 'Defterimi geri getir',
+        body: 'Bu telefondaki defter, buluttaki dükkân defteriyle değiştirilecek. Önce bu telefona bir yedek alınır.',
+        confirm: 'Devam',
+        danger: true,
+      });
+      if (!ok) return;
+    }
+    await run(async () => {
+      const { backupPath } = await recoverShop();
+      if (backupPath) toast('Eski defterin yedeği telefona kaydedildi');
+    });
+  };
+
   const addPhone = () =>
     run(async () => {
       setQr((await invite()).code);
@@ -161,6 +178,8 @@ export default function CloudScreen() {
           </Plate>
           <Btn label="Yeni dükkân aç" icon="cloud-upload-outline" big disabled={busy} onPress={() => void create()} />
           <Btn label="Dükkâna katıl (QR okut)" icon="qrcode-scan" variant="outline" big disabled={busy} onPress={() => void startJoin()} />
+          <Btn label="Defterimi geri getir" icon="cloud-download-outline" variant="outline" big disabled={busy} onPress={() => void startRecover()} />
+          <Text style={[type.body, { color: c.ink3 }]}>Daha önce bu Google hesabıyla bulut açtıysanız defteriniz geri gelir.</Text>
           {privacy}
         </Section>
       ) : (

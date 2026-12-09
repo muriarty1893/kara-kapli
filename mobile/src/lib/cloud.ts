@@ -14,7 +14,7 @@ import * as store from './store';
 import { currentBuild } from './update';
 
 export type { CloudState, CloudStatus } from './cloudCore';
-export { isCancelled } from './cloudCore';
+export { CloudUserError, isCancelled } from './cloudCore';
 export type { DeviceInfo } from './cloudApi';
 export { CloudError } from './cloudApi';
 
@@ -92,6 +92,7 @@ export const getCloudStatus = cloud.getStatus;
 export const startCloud = cloud.startCloud;
 export const createShop = cloud.createShop;
 export const joinShop = cloud.joinShop;
+export const recoverShop = cloud.recoverShop;
 export const leaveCloud = cloud.leaveCloud;
 export const deleteCloudData = cloud.deleteCloudData;
 export const forgetPinAndWipe = cloud.forgetPinAndWipe;

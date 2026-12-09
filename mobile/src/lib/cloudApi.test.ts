@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CloudError, createCloudApi } from './cloudApi';
 
 const make = (fetchImpl: (url: string, init: RequestInit) => Promise<Response>, token: string | null = 'tok') =>
@@ -79,5 +79,66 @@ describe('cloudApi', () => {
     await api.removeDevice('d1');
     await api.deleteShop();
     expect(urls).toEqual(['DELETE https://x.test/v1/devices/d1', 'DELETE https://x.test/v1/shop']);
+  });
+
+  it('recover sends the Google token with label and optional shopId', async () => {
+    const seen: { auth: string; body: unknown; url: string }[] = [];
+    const api = make(async (u, i) => {
+      seen.push({ url: u, auth: (i.headers as Record<string, string>).Authorization!, body: JSON.parse(i.body as string) });
+      return json(201, { shopId: 's', deviceId: 'd', token: 't' });
+    });
+    expect(await api.recover('gid', 'Tel')).toEqual({ shopId: 's', deviceId: 'd', token: 't' });
+    await api.recover('gid', 'Tel', 's2');
+    expect(seen).toEqual([
+      { url: 'https://x.test/v1/recover', auth: 'Bearer gid', body: { label: 'Tel' } },
+      { url: 'https://x.test/v1/recover', auth: 'Bearer gid', body: { label: 'Tel', shopId: 's2' } },
+    ]);
+  });
+
+  it('recover choose_shop carries the shop list', async () => {
+    const shops = [{ id: 'a', createdAt: 1, devices: 2 }];
+    const api = make(async () => json(409, { error: 'choose_shop', shops }));
+    await expect(api.recover('gid', 'Tel')).rejects.toMatchObject({ status: 409, code: 'choose_shop', body: { shops } });
+  });
+});
+
+describe('cloudApi timeout', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('a stalled request gives up after 30 s as offline and aborts the fetch', async () => {
+    vi.useFakeTimers();
+    let signal: AbortSignal | undefined;
+    const api = make((_u, i) => {
+      signal = i.signal ?? undefined;
+      return new Promise<Response>(() => {}); // never settles, ignores the signal
+    });
+    let settled = false;
+    const p = api.pull(0).finally(() => {
+      settled = true;
+    });
+    p.catch(() => {});
+    await vi.advanceTimersByTimeAsync(29_999);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    await expect(p).rejects.toMatchObject({ status: 0, code: 'offline' });
+    expect(signal?.aborted).toBe(true);
+  });
+
+  it('a body that never finishes also times out', async () => {
+    vi.useFakeTimers();
+    const api = make(async () => ({ ok: true, status: 200, json: () => new Promise(() => {}) }) as unknown as Response);
+    const p = api.pull(0);
+    p.catch(() => {});
+    await vi.advanceTimersByTimeAsync(30_000);
+    await expect(p).rejects.toMatchObject({ status: 0, code: 'offline' });
+  });
+
+  it('a finished request leaves no timer behind', async () => {
+    vi.useFakeTimers();
+    const api = make(async () => json(200, { records: [], cursor: 0, more: false }));
+    await api.pull(0);
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

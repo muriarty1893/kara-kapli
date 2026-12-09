@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CloudError } from './cloudApi';
 import type { CloudApi } from './cloudApi';
-import { CLOUD_TOKEN_KEY, makeCloud } from './cloudCore';
+import { CLOUD_TOKEN_KEY, makeCloud, MSG_NO_SHOP, MSG_QUOTA } from './cloudCore';
 import type { CloudDeps } from './cloudCore';
 import { memoryPort } from './sync';
 import type { MemRow, WireRecord } from './sync';
@@ -61,6 +61,7 @@ function world(o: { data?: Partial<LedgerData>; rows?: MemRow[]; enrolled?: bool
   const api = {
     createShop: vi.fn(async () => ({ shopId: 'shop1', deviceId: 'dev1', token: 'tok-new' })),
     join: vi.fn(async () => ({ shopId: 'shop1', deviceId: 'dev2', token: 'tok-join' })),
+    recover: vi.fn(async (_g: string, _l: string, _s?: string) => ({ shopId: 'shop1', deviceId: 'dev3', token: 'tok-rec' })),
     invite: vi.fn(),
     devices: vi.fn(),
     removeDevice: vi.fn(async () => {
@@ -225,7 +226,7 @@ describe('cloud', () => {
     const cloud = makeCloud(w.deps);
     const res = await cloud.joinShop('CODE');
     expect(order).toEqual(['backup', 'replace']);
-    expect(res.backupPath).toBe('file:///doc/yedekler/katilmadan-once-2026-12-09.json');
+    expect(res.backupPath).toBe('file:///doc/yedekler/katilmadan-once-2026-12-09-1000.json');
     const [path, text] = (w.deps.files.writeText as ReturnType<typeof vi.fn>).mock.calls[0] as [string, string];
     expect(path).toBe(res.backupPath);
     const file = JSON.parse(text);
@@ -445,5 +446,110 @@ describe('cloud', () => {
     await done;
     expect(w.calls).toContain('wipe');
     expect(w.isTracking()).toBe(false);
+  });
+
+  it('a full cloud shows the quota message and backs off like other errors', async () => {
+    const w = world({ enrolled: true, rows: [row(entry('e1'), true)] });
+    w.api.push.mockRejectedValue(new CloudError(413, 'quota'));
+    const cloud = makeCloud(w.deps);
+    cloud.startCloud();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(cloud.getStatus()).toMatchObject({ state: 'error', message: MSG_QUOTA });
+    expect(w.api.push).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(29_999);
+    expect(w.api.push).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(w.api.push).toHaveBeenCalledTimes(2);
+  });
+
+  /** Leaves while a pull hangs, then opens a new shop; returns the hung pull's gate. */
+  async function leaveAndCreateDuringSync(w: ReturnType<typeof world>) {
+    const cloud = makeCloud(w.deps);
+    cloud.startCloud();
+    await vi.advanceTimersByTimeAsync(0);
+    const gate = deferred<{ records: (WireRecord & { seq: number })[]; cursor: number; more: boolean }>();
+    w.api.pull.mockImplementationOnce(() => gate.promise);
+    w.fireAppState('active');
+    await vi.advanceTimersByTimeAsync(0);
+    const leaving = cloud.leaveCloud();
+    await vi.advanceTimersByTimeAsync(5_000); // leaving gives up waiting for the hung sync
+    await leaving;
+    await cloud.createShop(); // its first sync finds the old run still going
+    return gate;
+  }
+
+  it('a run dropped by leaving still lets the new shop\'s first sync run', async () => {
+    const w = world({ enrolled: true, rows: [row(entry('e1'))] });
+    const gate = await leaveAndCreateDuringSync(w);
+    expect(w.pushed).toEqual([]);
+    gate.resolve({ records: [], cursor: 0, more: false });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(w.pushed.map((r) => r.id)).toContain('e1');
+  });
+
+  it('a run dropped by leaving writes nothing into the new shop', async () => {
+    const w = world({ enrolled: true, rows: [row(entry('e1'))] });
+    const gate = await leaveAndCreateDuringSync(w);
+    const old = entry('old1', { updatedAt: 5 });
+    gate.resolve({ records: [{ store: 'entries', id: 'old1', data: JSON.stringify(old), updatedAt: 5, deleted: false, seq: 9 }], cursor: 9, more: false });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(w.port.state.rows.has('entries/old1')).toBe(false);
+    expect(w.port.state.cursor).toBe(0);
+  });
+
+  it('recover on an empty phone enrols with the Google account and pulls the shop', async () => {
+    const w = world();
+    const cloud = makeCloud(w.deps);
+    const res = await cloud.recoverShop();
+    expect(res.backupPath).toBeNull();
+    expect(w.deps.files.writeText).not.toHaveBeenCalled();
+    expect(w.api.recover).toHaveBeenCalledWith('google-id-token', 'Test Telefon');
+    expect(w.deps.db.replaceAll).toHaveBeenCalled();
+    expect(w.secret.get(CLOUD_TOKEN_KEY)).toBe('tok-rec');
+    expect(JSON.parse(w.meta.get('cloud')!)).toMatchObject({ shopId: 'shop1', deviceId: 'dev3' });
+    expect(w.isTracking()).toBe(true);
+    expect(w.api.pull).toHaveBeenCalledWith(0);
+    expect(w.deps.store.reload).toHaveBeenCalled();
+  });
+
+  it('recover on a phone with books writes a timestamped backup before replacing', async () => {
+    const w = world({ data: { entries: [entry('e1')] }, rows: [row(entry('e1'))] });
+    const order: string[] = [];
+    (w.deps.files.writeText as ReturnType<typeof vi.fn>).mockImplementation(async () => {
+      order.push('backup');
+    });
+    (w.deps.db.replaceAll as ReturnType<typeof vi.fn>).mockImplementationOnce(async () => {
+      order.push('replace');
+    });
+    const cloud = makeCloud(w.deps);
+    const res = await cloud.recoverShop();
+    expect(order).toEqual(['backup', 'replace']);
+    expect(res.backupPath).toBe('file:///doc/yedekler/geri-getirmeden-once-2026-12-09-1000.json');
+  });
+
+  it('recover with several shops takes the newest one', async () => {
+    const w = world();
+    const shops = [
+      { id: 'old', createdAt: 1, devices: 1 },
+      { id: 'new', createdAt: 5, devices: 0 },
+      { id: 'mid', createdAt: 3, devices: 2 },
+    ];
+    w.api.recover.mockRejectedValueOnce(new CloudError(409, 'choose_shop', { error: 'choose_shop', shops }));
+    const cloud = makeCloud(w.deps);
+    await cloud.recoverShop();
+    expect(w.api.recover).toHaveBeenLastCalledWith('google-id-token', 'Test Telefon', 'new');
+    expect(w.deps.signIn).toHaveBeenCalledTimes(1);
+    expect(w.isTracking()).toBe(true);
+  });
+
+  it('recover when the account has no shop says so and changes nothing', async () => {
+    const w = world({ rows: [row(entry('e1'))] });
+    w.api.recover.mockRejectedValueOnce(new CloudError(404, 'not_found'));
+    const cloud = makeCloud(w.deps);
+    await expect(cloud.recoverShop()).rejects.toThrow(MSG_NO_SHOP);
+    expect(w.deps.db.replaceAll).not.toHaveBeenCalled();
+    expect(w.isTracking()).toBe(false);
+    expect(w.secret.get(CLOUD_TOKEN_KEY)).toBeUndefined();
+    expect(w.port.state.rows.size).toBe(1);
   });
 });

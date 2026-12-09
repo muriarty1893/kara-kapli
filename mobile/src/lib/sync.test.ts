@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { chunkForPush, memoryPort, mergeShopSettings, shopSettingsWire, syncOnce, takeRemote, toWire, utf8Length } from './sync';
+import { chunkForPush, loadStable, memoryPort, mergeShopSettings, nextStamp, shopSettingsWire, syncOnce, takeRemote, toWire, utf8Length } from './sync';
+import type { PullResult, PushResult } from './cloudApi';
 import type { SyncPort, WireRecord } from './sync';
 import type { Settings } from './types';
 
@@ -327,5 +328,131 @@ describe('memoryPort (reference rules for db.syncPort)', () => {
     const m = memoryPort();
     await m.setCursor(12);
     expect(await m.getCursor()).toBe(12);
+  });
+});
+
+/** The server's merge rule in memory: strictly newer wins, every accepted write gets the next seq. */
+function fakeServer() {
+  const rows = new Map<string, WireRecord & { seq: number }>();
+  let seq = 0;
+  return {
+    rows,
+    async push(recs: WireRecord[]): Promise<PushResult> {
+      let accepted = 0;
+      for (const r of recs) {
+        const key = `${r.store}/${r.id}`;
+        const cur = rows.get(key);
+        if (cur && r.updatedAt <= cur.updatedAt) continue;
+        rows.set(key, { ...r, seq: ++seq });
+        accepted++;
+      }
+      return { accepted, rejected: [] };
+    },
+    async pull(since: number): Promise<PullResult> {
+      const records = [...rows.values()].filter((r) => r.seq > since).sort((a, b) => a.seq - b.seq);
+      return { records, cursor: records.length ? records[records.length - 1]!.seq : since, more: false };
+    },
+  };
+}
+
+describe('nextStamp (monotonic edit stamps)', () => {
+  it('a new record gets the clock', () => {
+    expect(nextStamp(undefined, 1000)).toBe(1000);
+    expect(nextStamp(null, 1000)).toBe(1000);
+  });
+  it('an existing record gets the clock when it is ahead of the old stamp', () => {
+    expect(nextStamp(500, 1000)).toBe(1000);
+  });
+  it('a stamp from a faster clock is exceeded by one', () => {
+    expect(nextStamp(5000, 1000)).toBe(5001);
+    expect(nextStamp(1000, 1000)).toBe(1001);
+  });
+
+  it('a later edit on a phone whose clock is behind still wins on both phones', async () => {
+    const T = 1_800_000_000_000;
+    const server = fakeServer();
+    const rec = (note: string, updatedAt: number) => JSON.stringify({ id: 'X', createdAt: 1, updatedAt, note });
+    // Phone A's clock is 3 minutes fast; it saves X.
+    const a = memoryPort({ rows: [{ store: 'entries', id: 'X', data: rec('A', T + 180_000), updatedAt: T + 180_000, dirty: true }] });
+    await syncOnce(a, server);
+    const b = memoryPort();
+    await syncOnce(b, server);
+    // A minute later (B's clock: T + 60 s) the cashier on B corrects X.
+    const prev = JSON.parse(b.state.rows.get('entries/X')!.data) as { updatedAt: number };
+    const stamp = nextStamp(prev.updatedAt, T + 60_000);
+    b.state.rows.set('entries/X', { store: 'entries', id: 'X', data: rec('B', stamp), updatedAt: stamp, dirty: true });
+    await syncOnce(b, server);
+    await syncOnce(a, server);
+    const note = (m: typeof a) => JSON.parse(m.state.rows.get('entries/X')!.data).note;
+    expect(note(b)).toBe('B');
+    expect(note(a)).toBe('B');
+    expect(JSON.parse(server.rows.get('entries/X')!.data).note).toBe('B');
+  });
+});
+
+describe('echoes of this phone\'s own pushes', () => {
+  const rec = (id: string, updatedAt: number) => JSON.stringify({ id, updatedAt, createdAt: 1 });
+  const settings = { businessName: 'Dükkan', shop: { name: 'D' }, productGroups: [], pinHash: 'h' } as unknown as Settings;
+
+  it('a pushed record coming back on the pull is not counted as pulled', async () => {
+    const server = fakeServer();
+    const m = memoryPort({ rows: [{ store: 'entries', id: 'A', data: rec('A', 5), updatedAt: 5, dirty: true }] });
+    const r = await syncOnce(m, server);
+    expect(r.pushed).toBe(1);
+    expect(r.pulled).toBe(0);
+    expect(m.state.rows.get('entries/A')!.dirty).toBe(false);
+  });
+
+  it('an identical row is not counted and a dirty identical row just gets clean', async () => {
+    const w: WireRecord = { store: 'entries', id: 'A', data: rec('A', 5), updatedAt: 5, deleted: false };
+    const clean = memoryPort({ rows: [{ store: 'entries', id: 'A', data: rec('A', 5), updatedAt: 5, dirty: false }] });
+    expect(await clean.applyRemote([w])).toBe(0);
+    const dirty = memoryPort({ rows: [{ store: 'entries', id: 'A', data: rec('A', 5), updatedAt: 5, dirty: true }] });
+    expect(await dirty.applyRemote([w])).toBe(0);
+    expect(dirty.state.rows.get('entries/A')!.dirty).toBe(false);
+    // a real change is still counted
+    expect(await clean.applyRemote([{ ...w, data: rec('A', 6), updatedAt: 6 }])).toBe(1);
+  });
+
+  it('an identical shop record is not counted and clears shopDirty', async () => {
+    const s = { ...settings, sharedUpdatedAt: 7 };
+    const echo = shopSettingsWire(s)!;
+    const m = memoryPort({ settings: s, shopDirty: true });
+    expect(await m.applyRemote([echo])).toBe(0);
+    expect(m.state.shopDirty).toBe(false);
+    expect(m.state.settings).toEqual(s);
+    expect(await m.applyRemote([{ ...echo, data: JSON.stringify({ businessName: 'Yeni' }), updatedAt: 8 }])).toBe(1);
+  });
+});
+
+describe('loadStable (reload never drops a save made while it reads)', () => {
+  it('returns the first read when nothing changed meanwhile', async () => {
+    let gen = 0;
+    const load = async () => 'snap';
+    expect(await loadStable(load, () => gen)).toBe('snap');
+  });
+
+  it('reads again when a write happened during the read', async () => {
+    let gen = 0;
+    let reads = 0;
+    const load = async () => {
+      reads++;
+      if (reads === 1) gen++; // a save landed while the first read ran
+      return `snap${reads}`;
+    };
+    expect(await loadStable(load, () => gen)).toBe('snap2');
+    expect(reads).toBe(2);
+  });
+
+  it('gives up after 3 reads that all raced a write', async () => {
+    let gen = 0;
+    let reads = 0;
+    const load = async () => {
+      reads++;
+      gen++;
+      return reads;
+    };
+    expect(await loadStable(load, () => gen)).toBeNull();
+    expect(reads).toBe(3);
   });
 });

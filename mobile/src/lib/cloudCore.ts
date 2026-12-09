@@ -1,9 +1,9 @@
 // Cloud sync wiring: sign-in, create/join/leave and the background loop. No React Native or expo
 // imports, so vitest runs it with fakes; cloud.ts builds the real instance.
-import { makeBackup } from './backup';
+import { LOCAL_BACKUP_DIR, localBackupName, makeBackup } from './backup';
+import type { LocalBackupKind } from './backup';
 import { CloudError } from './cloudApi';
-import type { CloudApi, Enrolled } from './cloudApi';
-import { toISO } from './dates';
+import type { CloudApi, Enrolled, RecoverShop } from './cloudApi';
 import { SHARED_SETTINGS_KEYS, syncOnce } from './sync';
 import type { SyncPort } from './sync';
 import type { LedgerData, Settings } from './types';
@@ -29,6 +29,16 @@ export const MSG_UPDATE = 'Uygulamayı güncelleyin';
 export const MSG_BROKEN = 'Bulut şu an çalışmıyor, sonra tekrar denenecek';
 export const MSG_ALREADY_ON = 'Bu telefon zaten bulutta';
 export const MSG_BACKUP_FAILED = 'Önceki defter yedeklenemedi, katılma durduruldu';
+export const MSG_QUOTA = 'Bulut dolu. Lütfen bize yazın.';
+export const MSG_NO_SHOP = 'Bu Google hesabıyla açılmış bir dükkân bulunamadı';
+
+/** A failure whose message is Turkish text meant for the screen as it is. */
+export class CloudUserError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'CloudUserError';
+  }
+}
 
 const PERIOD_MS = 30_000;
 const DEBOUNCE_MS = 3_000;
@@ -159,6 +169,54 @@ export function makeCloud(deps: CloudDeps) {
     schedule(DEBOUNCE_MS);
   }
 
+  /**
+   * The sync port for one run. Once a leave or enrol bumps the epoch, the run's remaining writes are dropped
+   * (checked before each write queues for the db lock, so a write the new state relies on always comes after).
+   */
+  function portFor(my: number): SyncPort {
+    const port = db.syncPort();
+    const live = () => my === epoch;
+    return {
+      getDirty: () => port.getDirty(),
+      getCursor: () => port.getCursor(),
+      markClean: async (sent) => (live() ? port.markClean(sent) : undefined),
+      applyRemote: async (recs) => (live() ? port.applyRemote(recs) : 0),
+      setCursor: async (n) => (live() ? port.setCursor(n) : undefined),
+    };
+  }
+
+  /** One push+pull for `my` epoch. Returns the delay before the next run. */
+  async function syncStep(my: number): Promise<number> {
+    const port = portFor(my);
+    try {
+      const r = await syncOnce(port, api);
+      if (my !== epoch) return PERIOD_MS;
+      // Pulled records (or a pulled shop name) are in the db; bring the screens up to date.
+      if (r.pulled > 0) await store.reload();
+      const lastSyncAt = now();
+      const m = await readMeta();
+      if (m) await db.setMeta('cloud', JSON.stringify({ ...m, lastSyncAt }));
+      failures = 0;
+      setStatus({ state: 'idle', lastSyncAt, pending: await pendingCount(port), oversize: r.oversize, message: null });
+      return PERIOD_MS;
+    } catch (e) {
+      if (my !== epoch) return PERIOD_MS;
+      if (e instanceof CloudError && e.status === 401) {
+        // Phone removed or shop deleted: stop syncing, keep every local record.
+        // Called from inside this run, so it must not wait for the run to finish.
+        await leave(false, 'removed', false).catch(() => setStatus({ ...OFF, state: 'removed', message: MSG_REMOVED }));
+        return PERIOD_MS;
+      }
+      failures++;
+      const pending = await pendingCount(port);
+      if (e instanceof CloudError && (e.status === 0 || e.status >= 500)) setStatus({ state: 'offline', pending, message: MSG_OFFLINE });
+      else if (e instanceof CloudError && e.status === 426) setStatus({ state: 'error', pending, message: MSG_UPDATE });
+      else if (e instanceof CloudError && e.code === 'quota') setStatus({ state: 'error', pending, message: MSG_QUOTA });
+      else setStatus({ state: 'error', pending, message: MSG_BROKEN });
+      return BACKOFF_MS[Math.min(failures, BACKOFF_MS.length) - 1];
+    }
+  }
+
   /** One push+pull. Never two at once: a request that arrives meanwhile runs once more when this one is done. Never rejects. */
   async function runSync(): Promise<void> {
     if (!db.isTracking()) return;
@@ -175,38 +233,21 @@ export function makeCloud(deps: CloudDeps) {
     let next = PERIOD_MS;
     setStatus({ state: 'syncing' });
     try {
-      const port = db.syncPort();
-      try {
-        const r = await syncOnce(port, api);
-        if (my !== epoch) return;
-        // Pulled records (or a pulled shop name) are in the db; bring the screens up to date.
-        if (r.pulled > 0) await store.reload();
-        const lastSyncAt = now();
-        const m = await readMeta();
-        if (m) await db.setMeta('cloud', JSON.stringify({ ...m, lastSyncAt }));
-        failures = 0;
-        setStatus({ state: 'idle', lastSyncAt, pending: await pendingCount(port), oversize: r.oversize, message: null });
-      } catch (e) {
-        if (my !== epoch) return;
-        if (e instanceof CloudError && e.status === 401) {
-          // Phone removed or shop deleted: stop syncing, keep every local record.
-          // Called from inside this run, so it must not wait for the run to finish.
-          await leave(false, 'removed', false).catch(() => setStatus({ ...OFF, state: 'removed', message: MSG_REMOVED }));
-          return;
-        }
-        failures++;
-        next = BACKOFF_MS[Math.min(failures, BACKOFF_MS.length) - 1];
-        const pending = await pendingCount(port);
-        if (e instanceof CloudError && (e.status === 0 || e.status >= 500)) setStatus({ state: 'offline', pending, message: MSG_OFFLINE });
-        else if (e instanceof CloudError && e.status === 426) setStatus({ state: 'error', pending, message: MSG_UPDATE });
-        else setStatus({ state: 'error', pending, message: MSG_BROKEN });
-      }
+      next = await syncStep(my);
     } finally {
       running = false;
       inFlight = null;
       finish();
     }
-    if (my !== epoch || !db.isTracking()) return;
+    if (!db.isTracking()) return;
+    if (my !== epoch) {
+      // Dropped by a leave or an enrol. A sync asked for meanwhile (a new shop's first push) still runs.
+      if (again) {
+        again = false;
+        return runSync();
+      }
+      return;
+    }
     if (again && failures === 0) {
       again = false;
       return runSync();
@@ -273,7 +314,7 @@ export function makeCloud(deps: CloudDeps) {
   }
 
   async function createShop(): Promise<void> {
-    if (db.isTracking()) throw new Error(MSG_ALREADY_ON);
+    if (db.isTracking()) throw new CloudUserError(MSG_ALREADY_ON);
     const idToken = await deps.signIn();
     const e = await api.createShop(idToken, deps.deviceLabel());
     await enrol(e);
@@ -284,29 +325,66 @@ export function makeCloud(deps: CloudDeps) {
     await runSync();
   }
 
-  async function joinShop(code: string): Promise<{ backupPath: string | null }> {
-    if (db.isTracking()) throw new Error(MSG_ALREADY_ON);
+  /**
+   * Writes a safety backup of real books to yedekler/ (listed by "Yedekten geri yükle"). Done before anything
+   * else, so a failure stops the join or recovery with nothing changed (and the invite code not spent).
+   */
+  async function backupBeforeReplace(kind: LocalBackupKind): Promise<string | null> {
     const st = store.getState();
-    let backupPath: string | null = null;
-    // The backup is written before anything else, so a failure stops the join with nothing changed
-    // and the single-use invite code not spent.
-    if (hasRealBooks(st)) {
-      const at = new Date(now());
-      try {
-        if (!deps.files.documentDir) throw new Error('no document directory');
-        const path = `${deps.files.documentDir}yedekler/katilmadan-once-${toISO(at)}.json`;
-        await deps.files.writeText(path, JSON.stringify(makeBackup(ledgerOf(st), st.settings.businessName, st.settings.shop, at)));
-        backupPath = path;
-      } catch {
-        throw new Error(MSG_BACKUP_FAILED);
-      }
+    if (!hasRealBooks(st)) return null;
+    const at = new Date(now());
+    try {
+      if (!deps.files.documentDir) throw new Error('no document directory');
+      const path = `${deps.files.documentDir}${LOCAL_BACKUP_DIR}${localBackupName(kind, at)}`;
+      await deps.files.writeText(path, JSON.stringify(makeBackup(ledgerOf(st), st.settings.businessName, st.settings.shop, at)));
+      return path;
+    } catch {
+      throw new CloudUserError(MSG_BACKUP_FAILED);
     }
-    const idToken = await deps.signIn();
-    const e = await api.join(idToken, code.trim(), deps.deviceLabel());
-    await db.replaceAll(ledgerOf({} as LedgerData), perPhoneSettings(st.settings));
+  }
+
+  /** The phone's books give way to the shop's: emptied, enrolled, then filled by the first pull. */
+  async function replaceAndEnrol(e: Enrolled) {
+    await db.replaceAll(ledgerOf({} as LedgerData), perPhoneSettings(store.getState().settings));
     await enrol(e);
     await store.reload();
     await runSync();
+  }
+
+  async function joinShop(code: string): Promise<{ backupPath: string | null }> {
+    if (db.isTracking()) throw new CloudUserError(MSG_ALREADY_ON);
+    const backupPath = await backupBeforeReplace('katilmadan-once');
+    const idToken = await deps.signIn();
+    const e = await api.join(idToken, code.trim(), deps.deviceLabel());
+    await replaceAndEnrol(e);
+    return { backupPath };
+  }
+
+  /**
+   * "Defterimi geri getir": back into the shop this Google account is a member of, without another phone.
+   * With several shops it takes the newest (no picker yet).
+   */
+  async function recoverShop(): Promise<{ backupPath: string | null }> {
+    if (db.isTracking()) throw new CloudUserError(MSG_ALREADY_ON);
+    const backupPath = await backupBeforeReplace('geri-getirmeden-once');
+    const idToken = await deps.signIn();
+    const label = deps.deviceLabel();
+    let e: Enrolled;
+    try {
+      try {
+        e = await api.recover(idToken, label);
+      } catch (err) {
+        if (!(err instanceof CloudError && err.code === 'choose_shop')) throw err;
+        const shops = (Array.isArray(err.body?.shops) ? err.body.shops : []) as RecoverShop[];
+        const newest = shops.reduce<RecoverShop | null>((a, b) => (a && a.createdAt >= b.createdAt ? a : b), null);
+        if (!newest) throw err;
+        e = await api.recover(idToken, label, newest.id);
+      }
+    } catch (err) {
+      if (err instanceof CloudError && err.code === 'not_found') throw new CloudUserError(MSG_NO_SHOP);
+      throw err;
+    }
+    await replaceAndEnrol(e);
     return { backupPath };
   }
 
@@ -367,6 +445,7 @@ export function makeCloud(deps: CloudDeps) {
     startCloud,
     createShop,
     joinShop,
+    recoverShop,
     leaveCloud,
     deleteCloudData,
     forgetPinAndWipe,

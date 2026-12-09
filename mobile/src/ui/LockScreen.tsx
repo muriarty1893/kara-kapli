@@ -50,7 +50,7 @@ export function LockScreen(props: { onUnlock: () => void }) {
                 const ok = await confirmDialog({
                   title: 'Şifrenizi mi unuttunuz?',
                   body: isCloudOn()
-                    ? 'Şifre olmadan kayıtlar açılamaz. Bu telefon buluttan ayrılacak ve içindeki defter silinecek. Dükkânın defteri bulutta durur; bu telefonu sonra yeniden katabilirsiniz.'
+                    ? 'Şifre olmadan kayıtlar açılamaz. Bu telefon buluttan ayrılacak ve içindeki defter silinecek. Dükkânın defteri bulutta durur; aynı Google hesabıyla Ayarlar → Bulut yedek → Defterimi geri getir diyerek geri alabilirsiniz.'
                     : 'Şifre olmadan kayıtlar açılamaz. Uygulamayı sıfırlayıp yedek dosyanızdan geri yükleyebilirsiniz. Sıfırlayınca telefondaki kayıtlar silinir.',
                   confirm: 'Sıfırla',
                   danger: true,

@@ -47,6 +47,13 @@ describe('excel export → import', () => {
     expect(plan.openings).toEqual([]);
   });
 
+  it('a changed product gets a stamp past its old one, even one from a clock that is ahead', () => {
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Ürün', 'Fiyat'], ['vida  4x40', '95,00']]), 'Fiyat listesi');
+    const plan = planImport(roundTrip(wb), ctx([product({ updatedAt: 5000 })]));
+    expect(plan.changedProducts[0]!.updatedAt).toBe(5001); // ctx.now is 1000
+  });
+
   it('round-trips the cost and keeps it when the column is missing or empty', () => {
     const wb = buildWorkbook({ products: [product({ cost: 7000 }), product({ id: 'p2', name: 'Çivi', price: 4000 })], partyById: new Map(), categoryById: new Map() });
     const plan = planImport(roundTrip(wb), ctx());

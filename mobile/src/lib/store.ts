@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 import * as db from './db';
 import { todayISO } from './dates';
 import { newId } from './ids';
-import { SHARED_SETTINGS_KEYS } from './sync';
+import { loadStable, nextStamp, SHARED_SETTINGS_KEYS } from './sync';
 import { accountBalances, isActive, kasaBalance, partyBalances, receivables } from './ledger';
 import { fillDemoCosts } from './demo';
 import { EMPTY_SHOP, seedShopName } from './documents';
@@ -62,8 +62,11 @@ let state: State = {
   today: todayISO(),
 };
 const listeners = new Set<() => void>();
+/** Bumped by every change to the state, so reload() can tell that a save happened while it was reading. */
+let generation = 0;
 
 function set(patch: Partial<State>) {
+  generation++;
   state = { ...state, ...patch };
   listeners.forEach((l) => l());
 }
@@ -161,10 +164,22 @@ export function useLedger() {
   return deriveState(useStore());
 }
 
-function stamp<T extends object>(r: T & { id?: string; createdAt?: number }): T & { id: string; createdAt: number; updatedAt: number } {
+/**
+ * id, createdAt and updatedAt for a save. `list` is the record's store: an existing record's new updatedAt is
+ * always past its old one (nextStamp), even when that came from a phone whose clock is ahead.
+ */
+function stamp<T extends object>(
+  r: T & { id?: string; createdAt?: number; updatedAt?: number },
+  list: readonly { id: string; updatedAt: number }[] = [],
+): T & { id: string; createdAt: number; updatedAt: number } {
   const now = Date.now();
-  return { ...r, id: r.id || newId(), createdAt: r.createdAt || now, updatedAt: now };
+  const prev = r.id ? list.find((x) => x.id === r.id)?.updatedAt : undefined;
+  const known = Math.max(prev ?? -Infinity, r.updatedAt ?? -Infinity);
+  return { ...r, id: r.id || newId(), createdAt: r.createdAt || now, updatedAt: nextStamp(Number.isFinite(known) ? known : null, now) };
 }
+
+/** updatedAt for an edit of `r`: `now`, but past its current stamp. */
+const bump = (r: { updatedAt: number }, now = Date.now()) => nextStamp(r.updatedAt, now);
 
 function upsert<T extends { id: string }>(list: T[], item: T): T[] {
   const i = list.findIndex((x) => x.id === item.id);
@@ -227,8 +242,10 @@ export async function init() {
 
 /** Re-reads the database into the state (after a sync pulled records in). Settings come back whole, so per-phone keys stay. */
 export async function reload() {
-  const data = await db.loadAll();
-  set(loadedPatch(data, data.categories));
+  // A save made while the database was being read would be missing from the snapshot (and vanish from the
+  // screen), so the read is repeated. If every try raced a save, the state already has those saves; keep it.
+  const data = await loadStable(() => db.loadAll(), () => generation);
+  if (data) set(loadedPatch(data, data.categories));
 }
 
 /** Whether cloud sync is on. The database's tracking flag is the one source of truth. */
@@ -237,7 +254,7 @@ export const isCloudOn = () => db.isTracking();
 export type EntryDraft = Omit<Entry, 'id' | 'createdAt' | 'updatedAt' | 'deletedAt'> & Partial<Pick<Entry, 'id' | 'createdAt' | 'deletedAt'>>;
 
 export async function saveEntry(draft: EntryDraft): Promise<Entry> {
-  const e = stamp({ deletedAt: null, ...draft }) as Entry;
+  const e = stamp({ deletedAt: null, ...draft }, state.entries) as Entry;
   set({ entries: upsert(state.entries, e) });
   await db.putRecord('entries', e);
   return e;
@@ -246,7 +263,7 @@ export async function saveEntry(draft: EntryDraft): Promise<Entry> {
 async function setEntryDeleted(id: string, deletedAt: number | null) {
   const e = state.entries.find((x) => x.id === id);
   if (!e) return;
-  const next = { ...e, deletedAt, updatedAt: Date.now() };
+  const next = { ...e, deletedAt, updatedAt: bump(e) };
   set({ entries: upsert(state.entries, next) });
   await db.putRecord('entries', next);
 }
@@ -258,7 +275,7 @@ export const restoreEntry = (id: string) => setEntryDeleted(id, null);
 export type PartyDraft = Omit<Party, 'id' | 'createdAt' | 'updatedAt' | 'deletedAt'> & Partial<Pick<Party, 'id' | 'createdAt'>>;
 
 export async function saveParty(draft: PartyDraft): Promise<Party> {
-  const p = stamp({ deletedAt: null, ...draft }) as Party;
+  const p = stamp({ deletedAt: null, ...draft }, state.parties) as Party;
   set({ parties: upsert(state.parties, p) });
   await db.putRecord('parties', p);
   return p;
@@ -287,7 +304,7 @@ export async function saveOpeningBalance(partyId: string, balance: Kurus, demo?:
 export async function setPartyDeleted(id: string, deleted: boolean) {
   const p = state.parties.find((x) => x.id === id);
   if (!p) return;
-  const next = { ...p, deletedAt: deleted ? Date.now() : null, updatedAt: Date.now() };
+  const next = { ...p, deletedAt: deleted ? Date.now() : null, updatedAt: bump(p) };
   set({ parties: upsert(state.parties, next) });
   await db.putRecord('parties', next);
 }
@@ -298,7 +315,7 @@ export type ProductDraft = Omit<Product, 'id' | 'createdAt' | 'updatedAt' | 'del
 export async function saveProduct(draft: ProductDraft): Promise<Product> {
   const old = draft.id ? state.products.find((p) => p.id === draft.id) : undefined;
   const priceUpdatedAt = !old || old.price !== draft.price ? Date.now() : old.priceUpdatedAt;
-  const p = stamp({ deletedAt: null, ...draft, priceUpdatedAt }) as Product;
+  const p = stamp({ deletedAt: null, ...draft, priceUpdatedAt }, state.products) as Product;
   set({ products: upsert(state.products, p) });
   await db.putRecord('products', p);
   return p;
@@ -307,7 +324,7 @@ export async function saveProduct(draft: ProductDraft): Promise<Product> {
 export async function setProductDeleted(id: string, deleted: boolean) {
   const p = state.products.find((x) => x.id === id);
   if (!p) return;
-  const next = { ...p, deletedAt: deleted ? Date.now() : null, updatedAt: Date.now() };
+  const next = { ...p, deletedAt: deleted ? Date.now() : null, updatedAt: bump(p) };
   set({ products: upsert(state.products, next) });
   await db.putRecord('products', next);
 }
@@ -326,7 +343,7 @@ export async function saveStockCount(productId: string, qty: number, date: ISODa
 export async function setStockCountDeleted(id: string, deleted: boolean) {
   const c = state.stockCounts.find((x) => x.id === id);
   if (!c) return;
-  const next = { ...c, deletedAt: deleted ? Date.now() : null, updatedAt: Date.now() };
+  const next = { ...c, deletedAt: deleted ? Date.now() : null, updatedAt: bump(c) };
   set({ stockCounts: upsert(state.stockCounts, next) });
   await db.putRecord('stockCounts', next);
 }
@@ -339,7 +356,7 @@ export async function setStockCountDeleted(id: string, deleted: boolean) {
  */
 export async function saveHandwritten(r: Omit<HandwrittenReceipt, 'createdAt' | 'updatedAt' | 'deletedAt'> & { createdAt?: number }): Promise<HandwrittenReceipt> {
   const prev = r.id ? state.handwritten.find((x) => x.id === r.id) : undefined;
-  const h = stamp({ ...prev, ...r, deletedAt: null }) as HandwrittenReceipt;
+  const h = stamp({ ...prev, ...r, deletedAt: null }, state.handwritten) as HandwrittenReceipt;
   set({ handwritten: upsert(state.handwritten, h) });
   await db.putRecord('handwritten', h);
   return h;
@@ -349,7 +366,7 @@ export async function saveHandwritten(r: Omit<HandwrittenReceipt, 'createdAt' | 
 export async function setHandwrittenDeleted(id: string, deleted: boolean) {
   const h = state.handwritten.find((x) => x.id === id);
   if (!h) return;
-  const next = { ...h, deletedAt: deleted ? Date.now() : null, updatedAt: Date.now() };
+  const next = { ...h, deletedAt: deleted ? Date.now() : null, updatedAt: bump(h) };
   set({ handwritten: upsert(state.handwritten, next) });
   await db.putRecord('handwritten', next);
 }
@@ -368,7 +385,7 @@ export async function bookHandwritten(id: string, inkRead: string, plan: { role:
   let entries = state.entries;
   for (const p of plan) {
     const prev = before[p.role] ? entries.find((e) => e.id === before[p.role]) : undefined;
-    const e = stamp({ ...p.entry, deletedAt: null, id: prev?.id, createdAt: prev?.createdAt }) as Entry;
+    const e = stamp({ ...p.entry, deletedAt: null, id: prev?.id, createdAt: prev?.createdAt }, entries) as Entry;
     entries = upsert(entries, e);
     saved.push(e);
     booked[p.role] = e.id;
@@ -377,10 +394,10 @@ export async function bookHandwritten(id: string, inkRead: string, plan: { role:
   const gone: Entry[] = [];
   for (const [role, eid] of Object.entries(before)) {
     const e = booked[role] ? undefined : entries.find((x) => x.id === eid && x.deletedAt === null);
-    if (e) gone.push({ ...e, deletedAt: now, updatedAt: now });
+    if (e) gone.push({ ...e, deletedAt: now, updatedAt: bump(e, now) });
   }
   for (const g of gone) entries = upsert(entries, g);
-  const next: HandwrittenReceipt = { ...h, readInk: inkRead, booked, marks, checked: marks.length === 0, updatedAt: now };
+  const next: HandwrittenReceipt = { ...h, readInk: inkRead, booked, marks, checked: marks.length === 0, updatedAt: bump(h, now) };
   set({ entries, handwritten: upsert(state.handwritten, next) });
   if (saved.length || gone.length) await db.putMany('entries', [...saved, ...gone]);
   await db.putRecord('handwritten', next);
@@ -393,8 +410,8 @@ export async function markHandwrittenChecked(id: string) {
   if (!h) return;
   const now = Date.now();
   const ids = new Set(Object.values(h.booked ?? {}));
-  const changed = state.entries.filter((e) => ids.has(e.id) && e.check).map((e) => ({ ...e, check: false, updatedAt: now }));
-  const next = { ...h, checked: true, updatedAt: now };
+  const changed = state.entries.filter((e) => ids.has(e.id) && e.check).map((e) => ({ ...e, check: false, updatedAt: bump(e, now) }));
+  const next = { ...h, checked: true, updatedAt: bump(h, now) };
   set({ entries: changed.reduce(upsert, state.entries), handwritten: upsert(state.handwritten, next) });
   if (changed.length) await db.putMany('entries', changed);
   await db.putRecord('handwritten', next);
@@ -444,7 +461,7 @@ export async function removeProductGroup(name: string) {
 /** Moves every product in `from` to `to`; returns how many moved. */
 async function renameProductGroupTo(from: string, to: string): Promise<number> {
   const now = Date.now();
-  const changed = state.products.filter((p) => sameGroup(p.group, from)).map((p) => ({ ...p, group: to, updatedAt: now }));
+  const changed = state.products.filter((p) => sameGroup(p.group, from)).map((p) => ({ ...p, group: to, updatedAt: bump(p, now) }));
   if (!changed.length) return 0;
   let list = state.products;
   for (const p of changed) list = upsert(list, p);
@@ -471,7 +488,7 @@ export async function setPrices(prices: Map<string, Kurus | null>, field: PriceF
     const old = field === 'price' ? p.price : (p.cost ?? null);
     if (old === value || (field === 'price' && value === null)) continue;
     before.set(id, old);
-    const next: Product = field === 'price' ? { ...p, price: value!, priceUpdatedAt: now, updatedAt: now } : { ...p, cost: value, updatedAt: now };
+    const next: Product = field === 'price' ? { ...p, price: value!, priceUpdatedAt: now, updatedAt: bump(p, now) } : { ...p, cost: value, updatedAt: bump(p, now) };
     changed.push(next);
     list = upsert(list, next);
   }
@@ -505,7 +522,7 @@ export async function upsertMany(data: { products?: Product[]; parties?: Party[]
 
 export async function saveAccount(name: string, note = '', id?: string): Promise<Account> {
   const existing = id ? state.accounts.find((a) => a.id === id) : undefined;
-  const a = stamp({ ...(existing ?? {}), name: name.trim(), note: note.trim(), deletedAt: null }) as Account;
+  const a = stamp({ ...(existing ?? {}), name: name.trim(), note: note.trim(), deletedAt: null }, state.accounts) as Account;
   set({ accounts: upsert(state.accounts, a) });
   await db.putRecord('accounts', a);
   return a;
@@ -515,7 +532,7 @@ export async function saveAccount(name: string, note = '', id?: string): Promise
 export async function setAccountDeleted(id: string, deleted: boolean) {
   const a = state.accounts.find((x) => x.id === id);
   if (!a) return;
-  const next = { ...a, deletedAt: deleted ? Date.now() : null, updatedAt: Date.now() };
+  const next = { ...a, deletedAt: deleted ? Date.now() : null, updatedAt: bump(a) };
   set({ accounts: upsert(state.accounts, next) });
   await db.putRecord('accounts', next);
 }
@@ -523,7 +540,7 @@ export async function setAccountDeleted(id: string, deleted: boolean) {
 export type ChequeDraft = Omit<Cheque, 'id' | 'createdAt' | 'updatedAt' | 'deletedAt'> & Partial<Pick<Cheque, 'id' | 'createdAt'>>;
 
 export async function saveCheque(draft: ChequeDraft): Promise<Cheque> {
-  const c = stamp({ deletedAt: null, ...draft }) as Cheque;
+  const c = stamp({ deletedAt: null, ...draft }, state.cheques) as Cheque;
   set({ cheques: upsert(state.cheques, c) });
   await db.putRecord('cheques', c);
   return c;
@@ -532,7 +549,7 @@ export async function saveCheque(draft: ChequeDraft): Promise<Cheque> {
 export async function setChequeDeleted(id: string, deleted: boolean) {
   const c = state.cheques.find((x) => x.id === id);
   if (!c) return;
-  const next = { ...c, deletedAt: deleted ? Date.now() : null, updatedAt: Date.now() };
+  const next = { ...c, deletedAt: deleted ? Date.now() : null, updatedAt: bump(c) };
   set({ cheques: upsert(state.cheques, next) });
   await db.putRecord('cheques', next);
 }
@@ -546,7 +563,7 @@ export async function setChequeStatus(id: string, status: ChequeStatus, book: bo
   const c = state.cheques.find((x) => x.id === id);
   if (!c) return;
   for (const e of state.entries.filter((x) => x.chequeId === id && isActive(x))) await cancelEntry(e.id);
-  const next: Cheque = { ...c, status, settledOn: status === 'bekliyor' ? null : on, updatedAt: Date.now() };
+  const next: Cheque = { ...c, status, settledOn: status === 'bekliyor' ? null : on, updatedAt: bump(c) };
   set({ cheques: upsert(state.cheques, next) });
   await db.putRecord('cheques', next);
   if (status === 'odendi' && book) {
@@ -569,7 +586,7 @@ export async function setChequeStatus(id: string, status: ChequeStatus, book: bo
 
 export async function saveCategory(name: string, kind: CategoryKind, id?: string): Promise<Category> {
   const existing = id ? state.categories.find((c) => c.id === id) : undefined;
-  const c = stamp({ ...(existing ?? {}), name, kind, deletedAt: null }) as Category;
+  const c = stamp({ ...(existing ?? {}), name, kind, deletedAt: null }, state.categories) as Category;
   set({ categories: upsert(state.categories, c) });
   await db.putRecord('categories', c);
   return c;
@@ -578,14 +595,14 @@ export async function saveCategory(name: string, kind: CategoryKind, id?: string
 export async function removeCategory(id: string) {
   const c = state.categories.find((x) => x.id === id);
   if (!c) return;
-  const next = { ...c, deletedAt: Date.now(), updatedAt: Date.now() };
+  const next = { ...c, deletedAt: Date.now(), updatedAt: bump(c) };
   set({ categories: upsert(state.categories, next) });
   await db.putRecord('categories', next);
 }
 
 export async function updateSettings(patch: Partial<Settings>) {
   const shared = isCloudOn() && SHARED_SETTINGS_KEYS.some((k) => k in patch);
-  const stamped = shared ? { ...patch, sharedUpdatedAt: Date.now() } : patch;
+  const stamped = shared ? { ...patch, sharedUpdatedAt: nextStamp(state.settings.sharedUpdatedAt, Date.now()) } : patch;
   // Optimistic for the screen; the database copy is re-read and patched, so a sync's changes to other keys survive.
   set({ settings: { ...state.settings, ...stamped } });
   const saved = await db.patchSettings(stamped, shared, state.settings);

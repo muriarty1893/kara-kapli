@@ -1,5 +1,6 @@
 import * as XLSX from 'xlsx';
 import { formatDateNumeric } from './dates';
+import { nextStamp } from './sync';
 import { ENTRY_META, formatQty, lineTotal } from './ledger';
 import { parseAmount } from './money';
 import type { StockLevel } from './stock';
@@ -298,7 +299,7 @@ export function planImport(wb: XLSX.WorkBook, ctx: ImportContext): ImportPlan {
             note: note ?? prev.note,
             cost: cost ?? prev.cost ?? null,
             priceUpdatedAt: price !== known.price ? ctx.now : known.priceUpdatedAt,
-            updatedAt: ctx.now,
+            updatedAt: nextStamp(prev.updatedAt, ctx.now),
           };
           const same = next.price === known.price && next.unit === known.unit && next.group === known.group && next.code === known.code && next.note === known.note && next.cost === (known.cost ?? null);
           if (same) touched.delete(known.id);

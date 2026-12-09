@@ -65,6 +65,33 @@ export function mergeShopSettings(local: Settings, w: WireRecord): Settings | nu
   return out;
 }
 
+/**
+ * The updatedAt for a save: the clock, but always past the record's previous stamp. A stamp that came from a
+ * phone whose clock is ahead must still lose to a later edit here, or the server would refuse that edit.
+ */
+export function nextStamp(prev: number | null | undefined, now: number): number {
+  return prev == null || !Number.isFinite(prev) ? now : Math.max(now, prev + 1);
+}
+
+/**
+ * Reads until no write happened during the read (`generation` unchanged), at most `tries` times; null when
+ * every read raced a write. The caller then keeps what it has: its own state already holds those writes.
+ */
+export async function loadStable<T>(load: () => Promise<T>, generation: () => number, tries = 3): Promise<T | null> {
+  for (let i = 0; i < tries; i++) {
+    const before = generation();
+    const snap = await load();
+    if (generation() === before) return snap;
+  }
+  return null;
+}
+
+/** The pulled shop record is exactly what this phone has (its own push coming back). */
+export function sameShopRecord(local: Settings | null | undefined, w: WireRecord): boolean {
+  if (!local || local.sharedUpdatedAt !== w.updatedAt) return false;
+  return shopSettingsWire(local)?.data === w.data;
+}
+
 export function takeRemote(local: { updatedAt: number; dirty: boolean } | undefined, remote: WireRecord): boolean {
   // A clean row always takes the server copy (the merged truth); only rows with pending local changes are protected.
   return !local || !local.dirty || remote.updatedAt >= local.updatedAt;
@@ -194,6 +221,11 @@ export function memoryPort(init: Partial<Omit<MemState, 'rows'>> & { rows?: MemR
         if (w.store === 'shop') {
           if (w.id !== SHOP_RECORD_ID) continue;
           const local = state.settings ?? ({} as Settings);
+          // Our own push coming back: nothing changes on screen, so it is not counted.
+          if (sameShopRecord(state.settings, w)) {
+            state.shopDirty = false;
+            continue;
+          }
           const known = local.sharedUpdatedAt;
           if (!takeRemote(known == null ? undefined : { updatedAt: known, dirty: state.shopDirty }, w)) continue;
           // takeRemote already decided; drop the stamp so mergeShopSettings does not refuse a clean newer copy.
@@ -204,6 +236,11 @@ export function memoryPort(init: Partial<Omit<MemState, 'rows'>> & { rows?: MemR
         }
         const key = `${w.store}/${w.id}`;
         const cur = state.rows.get(key);
+        // Identical data (it carries updatedAt): our own push coming back. Clean, not counted, not rewritten.
+        if (cur && cur.data === w.data) {
+          cur.dirty = false;
+          continue;
+        }
         if (!takeRemote(cur && { updatedAt: cur.updatedAt, dirty: cur.dirty }, w)) continue;
         state.rows.set(key, { store: w.store, id: w.id, data: w.data, updatedAt: w.updatedAt, dirty: false });
         n++;

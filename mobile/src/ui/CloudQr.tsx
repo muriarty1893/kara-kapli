@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { Modal, ScrollView, Text, View } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { CloudError, useCloudStatus } from '../lib/cloud';
+import { CloudError, CloudUserError, useCloudStatus } from '../lib/cloud';
 import { isCloudStale } from '../lib/cloudStatus';
 import { Banner, Btn } from './components';
 import { space, useTheme } from './theme';
@@ -35,6 +35,7 @@ export function CloudQr(props: { code: string; onClose: () => void }) {
 
 /** Turkish text for a failed cloud action. */
 export function cloudErrorText(e: unknown): string {
+  if (e instanceof CloudUserError) return e.message;
   const code = e instanceof CloudError ? e.code : '';
   if (code === 'invite_invalid') return 'Kod geçersiz ya da süresi dolmuş';
   if (code === 'rate_limited') return 'Çok fazla deneme. Biraz sonra tekrar deneyin';

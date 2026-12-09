@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BackupError, entriesToCsv, makeBackup, readBackup } from './backup';
+import { BackupError, entriesToCsv, listLocalBackups, localBackupName, makeBackup, readBackup } from './backup';
 import type { Category, Entry, LedgerData, Party } from './types';
 
 const party: Party = { id: 'p1', name: 'Ahmet; "Usta"', phone: '', kind: 'musteri', note: '', createdAt: 1, updatedAt: 1, deletedAt: null };
@@ -80,5 +80,35 @@ describe('csv', () => {
     expect(csv.startsWith('﻿')).toBe(true);
     const [, row] = csv.slice(1).trim().split('\r\n');
     expect(row).toBe('01.12.2026;Veresiye satış;Satış;"Ahmet; ""Usta""";;1234,56;20;205,76;çivi, vida;');
+  });
+});
+
+describe('backups kept on the phone (yedekler/)', () => {
+  it('names a backup with the date and the time, so a second one the same day is a new file', () => {
+    expect(localBackupName('katilmadan-once', new Date(2026, 11, 9, 7, 5))).toBe('katilmadan-once-2026-12-09-0705.json');
+    expect(localBackupName('geri-getirmeden-once', new Date(2026, 11, 9, 18, 30))).toBe('geri-getirmeden-once-2026-12-09-1830.json');
+  });
+
+  it('lists the app\'s backups newest first with a readable Turkish date', () => {
+    const list = listLocalBackups([
+      'katilmadan-once-2026-12-09-0705.json',
+      'notlar.txt',
+      'geri-getirmeden-once-2026-12-10-1830.json',
+      'katilmadan-once-2026-12-08.json',
+      'katilmadan-once-2026-12-09-1200.json',
+    ]);
+    expect(list.map((b) => b.name)).toEqual([
+      'geri-getirmeden-once-2026-12-10-1830.json',
+      'katilmadan-once-2026-12-09-1200.json',
+      'katilmadan-once-2026-12-09-0705.json',
+      'katilmadan-once-2026-12-08.json',
+    ]);
+    expect(list[0]).toMatchObject({ label: '10 Aralık 2026, 18:30', sub: 'Defterimi geri getirmeden önceki defter' });
+    expect(list[2]).toMatchObject({ label: '9 Aralık 2026, 07:05', sub: 'Dükkâna katılmadan önceki defter' });
+    expect(list[3]!.label).toBe('8 Aralık 2026');
+  });
+
+  it('an empty folder lists nothing', () => {
+    expect(listLocalBackups([])).toEqual([]);
   });
 });

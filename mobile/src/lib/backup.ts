@@ -1,6 +1,6 @@
 import { ENTRY_META } from './ledger';
 import { formatNumber, kdvOfGross } from './money';
-import { formatDateNumeric } from './dates';
+import { formatDate, formatDateNumeric } from './dates';
 import type { Account, Category, Cheque, Entry, HandwrittenReceipt, LedgerData, Party, Product, ShopInfo, StockCount } from './types';
 
 export const BACKUP_APP = 'kara-kapli';
@@ -22,6 +22,44 @@ export function makeBackup(data: LedgerData, businessName: string, shop?: ShopIn
 }
 
 export class BackupError extends Error {}
+
+/** Folder under the app's documents directory where the app keeps its own safety backups. */
+export const LOCAL_BACKUP_DIR = 'yedekler/';
+
+/** Why the app wrote a safety backup before replacing the books. */
+export type LocalBackupKind = 'katilmadan-once' | 'geri-getirmeden-once';
+
+const KIND_TEXT: Record<LocalBackupKind, string> = {
+  'katilmadan-once': 'Dükkâna katılmadan önceki defter',
+  'geri-getirmeden-once': 'Defterimi geri getirmeden önceki defter',
+};
+
+const pad = (n: number) => String(n).padStart(2, '0');
+
+/** "katilmadan-once-2026-12-09-0705.json": local date and time, so a second backup the same day is a new file. */
+export function localBackupName(kind: LocalBackupKind, at: Date): string {
+  return `${kind}-${at.getFullYear()}-${pad(at.getMonth() + 1)}-${pad(at.getDate())}-${pad(at.getHours())}${pad(at.getMinutes())}.json`;
+}
+
+export interface LocalBackup {
+  name: string;
+  /** "9 Aralık 2026, 07:05" (date only for files from before the time was in the name). */
+  label: string;
+  sub: string;
+}
+
+/** The app's backups among the file names of yedekler/, newest first. Other files are left out. */
+export function listLocalBackups(names: string[]): LocalBackup[] {
+  const found: { b: LocalBackup; key: string }[] = [];
+  for (const name of names) {
+    const m = /^(katilmadan-once|geri-getirmeden-once)-(\d{4}-\d{2}-\d{2})(?:-(\d{2})(\d{2}))?\.json$/.exec(name);
+    if (!m) continue;
+    const [, kind, date, hh, mm] = m as unknown as [string, LocalBackupKind, string, string | undefined, string | undefined];
+    const label = hh && mm ? `${formatDate(date)}, ${hh}:${mm}` : formatDate(date);
+    found.push({ b: { name, label, sub: KIND_TEXT[kind] }, key: `${date}-${hh ?? '00'}${mm ?? '00'}-${name}` });
+  }
+  return found.sort((x, y) => (x.key < y.key ? 1 : x.key > y.key ? -1 : 0)).map((f) => f.b);
+}
 
 const SHOP_KEYS = ['name', 'phone', 'address', 'taxOffice', 'taxNumber', 'fax', 'website', 'email'] as const;
 

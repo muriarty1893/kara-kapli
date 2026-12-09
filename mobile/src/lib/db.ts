@@ -1,6 +1,6 @@
 import * as SQLite from 'expo-sqlite';
 import { createMutex } from './mutex';
-import { mergeShopSettings, SHOP_RECORD_ID, shopSettingsWire, takeRemote, toWire } from './sync';
+import { mergeShopSettings, sameShopRecord, SHOP_RECORD_ID, shopSettingsWire, takeRemote, toWire } from './sync';
 import type { SyncPort, WireRecord } from './sync';
 import type { Account, Category, Cheque, Entry, HandwrittenReceipt, LedgerData, Party, Product, Settings, StockCount } from './types';
 
@@ -63,12 +63,15 @@ function db() {
   return dbp;
 }
 
+/** Reads under the write lock, so it never sees half of a transaction or of a sync's apply. */
 export async function loadAll(): Promise<LedgerData & { settings: Settings | null }> {
   const d = await db();
-  const rows = await d.getAllAsync<{ store: RecordStore; data: string }>('SELECT store, data FROM records');
+  const { rows, meta } = await lock(async () => ({
+    rows: await d.getAllAsync<{ store: RecordStore; data: string }>('SELECT store, data FROM records'),
+    meta: await d.getFirstAsync<{ value: string }>('SELECT value FROM meta WHERE key = ?', 'settings'),
+  }));
   const out: LedgerData = { entries: [], parties: [], cheques: [], categories: [], products: [], accounts: [], stockCounts: [], handwritten: [] };
   for (const r of rows) (out[r.store] as unknown[] | undefined)?.push(JSON.parse(r.data));
-  const meta = await d.getFirstAsync<{ value: string }>('SELECT value FROM meta WHERE key = ?', 'settings');
   return { ...out, settings: meta ? (JSON.parse(meta.value) as Settings) : null };
 }
 
@@ -221,7 +224,13 @@ export function syncPort(): SyncPort {
           for (const w of recs) {
             if (w.store === 'shop') {
               if (w.id !== SHOP_RECORD_ID) continue;
-              const local = (await readSettings(d)) ?? ({} as Settings);
+              const stored = await readSettings(d);
+              // Our own push coming back: not counted, nothing rewritten.
+              if (sameShopRecord(stored, w)) {
+                await d.runAsync('DELETE FROM meta WHERE key = ?', 'shopDirty');
+                continue;
+              }
+              const local = stored ?? ({} as Settings);
               const known = local.sharedUpdatedAt;
               const dirty = ((await d.getFirstAsync<{ value: string }>('SELECT value FROM meta WHERE key = ?', 'shopDirty'))?.value ?? '') === '1';
               if (!takeRemote(known == null ? undefined : { updatedAt: known, dirty }, w)) continue;
@@ -232,11 +241,18 @@ export function syncPort(): SyncPort {
               n++;
               continue;
             }
-            const cur = await d.getFirstAsync<{ updated_at: number; dirty: number }>(
-              'SELECT updated_at, dirty FROM records WHERE store = ? AND id = ?',
+            // `same` compares in SQLite, so a big ink record is not read into JS just to compare it.
+            const cur = await d.getFirstAsync<{ updated_at: number; dirty: number; same: number }>(
+              'SELECT updated_at, dirty, data = ? AS same FROM records WHERE store = ? AND id = ?',
+              w.data,
               w.store,
               w.id,
             );
+            // Identical data (it carries updatedAt): our own push coming back. Clean, not counted.
+            if (cur?.same === 1) {
+              if (cur.dirty === 1) await d.runAsync('UPDATE records SET dirty = 0 WHERE store = ? AND id = ?', w.store, w.id);
+              continue;
+            }
             if (!takeRemote(cur ? { updatedAt: cur.updated_at, dirty: cur.dirty === 1 } : undefined, w)) continue;
             await d.runAsync('INSERT OR REPLACE INTO records (store, id, data, updated_at, dirty) VALUES (?, ?, ?, ?, 0)', w.store, w.id, w.data, w.updatedAt);
             n++;

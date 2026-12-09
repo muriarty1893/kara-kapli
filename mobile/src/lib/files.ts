@@ -1,5 +1,6 @@
 import * as DocumentPicker from 'expo-document-picker';
-import { cacheDirectory, deleteAsync, EncodingType, moveAsync, readAsStringAsync, writeAsStringAsync } from 'expo-file-system/legacy';
+import { cacheDirectory, deleteAsync, documentDirectory, EncodingType, moveAsync, readAsStringAsync, readDirectoryAsync, writeAsStringAsync } from 'expo-file-system/legacy';
+import { LOCAL_BACKUP_DIR, listLocalBackups, type LocalBackup } from './backup';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 
@@ -29,6 +30,22 @@ export async function pickTextFile(): Promise<string | null> {
   if (r.canceled || !r.assets?.[0]) return null;
   return readAsStringAsync(r.assets[0].uri);
 }
+
+/** The safety backups the app wrote itself (before joining or recovering a shop), newest first. */
+export async function localBackups(): Promise<(LocalBackup & { uri: string })[]> {
+  if (!documentDirectory) return [];
+  const dir = `${documentDirectory}${LOCAL_BACKUP_DIR}`;
+  let names: string[];
+  try {
+    names = await readDirectoryAsync(dir);
+  } catch {
+    return []; // no folder yet
+  }
+  return listLocalBackups(names).map((b) => ({ ...b, uri: dir + b.name }));
+}
+
+/** Reads a text file the app wrote. */
+export const readTextFile = (uri: string) => readAsStringAsync(uri);
 
 /** Picks a spreadsheet (xlsx, xls, csv) and returns it as base64, or null if cancelled. */
 export async function pickSpreadsheet(): Promise<{ name: string; base64: string } | null> {
