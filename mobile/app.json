@@ -71,8 +71,8 @@
     },
     "extra": {
       "cloud": {
-        "apiUrl": "",
-        "googleWebClientId": ""
+        "apiUrl": "https://kara-kapli-sync.dream-isles-online.workers.dev",
+        "googleWebClientId": "964930349678-4i8fis231v5ivoaf6k524v2b1qhkvh9m.apps.googleusercontent.com"
       }
     }
   }

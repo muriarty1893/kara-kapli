@@ -5,9 +5,9 @@ compatibility_date = "2026-08-01"
 [[d1_databases]]
 binding = "DB"
 database_name = "kara-kapli"
-database_id = "00000000-0000-0000-0000-000000000000" # placeholder, filled in Task 9
+database_id = "ab50a357-fda2-4c22-b290-00d304e15792"
 migrations_dir = "migrations"
 
 [vars]
 MIN_APP_BUILD = "15"
-GOOGLE_CLIENT_ID = ""
+GOOGLE_CLIENT_ID = "964930349678-4i8fis231v5ivoaf6k524v2b1qhkvh9m.apps.googleusercontent.com"
