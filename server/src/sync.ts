@@ -1,4 +1,5 @@
 import { authDevice } from './auth';
+import { notifyShop } from './fcm';
 import { fail, json } from './http';
 import type { Handler } from './index';
 
@@ -44,7 +45,7 @@ function isWireRecord(r: unknown): r is WireRecord {
   );
 }
 
-export const push: Handler = async (req, env, deps) => {
+export const push: Handler = async (req, env, deps, _params, waiter) => {
   const ctx = await authDevice(req, env, deps.now());
   if (!ctx) return fail(401, 'unauthorized');
 
@@ -97,7 +98,10 @@ export const push: Handler = async (req, env, deps) => {
       )
       .bind(ctx.shopId, ok.length, okJson),
   ]);
-  return json({ accepted: results[1]!.meta.changes, rejected });
+  const accepted = results[1]!.meta.changes;
+  // The other phones pull at once instead of on their next poll. Not awaited: the phone gets its answer now.
+  if (accepted > 0) waiter.waitUntil(notifyShop(env, deps, ctx.shopId, ctx.deviceId));
+  return json({ accepted, rejected });
 };
 
 export const pull: Handler = async (req, env, deps) => {
