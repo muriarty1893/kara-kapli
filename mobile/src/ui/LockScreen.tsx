@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { hashPin } from '../lib/pin';
 import { getState, wipeEverything } from '../lib/store';
 import { Brand } from './Brand';
-import { confirmDialog } from './feedback';
+import { confirmDialog, toast } from './feedback';
 import { PinDots, PinPad, PlainKey } from './PinPad';
 import { space, useTheme } from './theme';
 
@@ -54,7 +54,12 @@ export function LockScreen(props: { onUnlock: () => void }) {
                   typeToConfirm: 'SİL',
                 });
                 if (!ok) return;
-                await wipeEverything();
+                try {
+                  await wipeEverything();
+                } catch (err) {
+                  toast(err instanceof Error ? err.message : 'Sıfırlanamadı.', undefined, 8000);
+                  return;
+                }
                 props.onUnlock();
               }}
             />

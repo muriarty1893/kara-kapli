@@ -31,7 +31,12 @@ export async function restoreFromPicker(replacing: boolean): Promise<boolean> {
     danger: replacing,
   });
   if (!ok) return false;
-  await replaceData(parsed.data, parsed.businessName || getState().settings.businessName, parsed.shop);
+  try {
+    await replaceData(parsed.data, parsed.businessName || getState().settings.businessName, parsed.shop);
+  } catch (err) {
+    toast(err instanceof Error ? err.message : 'Yedek geri yüklenemedi.', undefined, 8000);
+    return false;
+  }
   toast('Yedek geri yüklendi.');
   return true;
 }

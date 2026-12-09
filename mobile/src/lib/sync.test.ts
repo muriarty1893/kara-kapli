@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chunkForPush, mergeShopSettings, shopSettingsWire, syncOnce, takeRemote, toWire, utf8Length } from './sync';
+import { chunkForPush, memoryPort, mergeShopSettings, shopSettingsWire, syncOnce, takeRemote, toWire, utf8Length } from './sync';
 import type { SyncPort, WireRecord } from './sync';
 import type { Settings } from './types';
 
@@ -232,5 +232,100 @@ describe('chunkForPush', () => {
   it('utf8Length counts multi-byte characters', () => {
     expect(utf8Length('ş')).toBe(2);
     expect(utf8Length('a€😀')).toBe(1 + 3 + 4);
+  });
+});
+
+describe('memoryPort (reference rules for db.syncPort)', () => {
+  const rec = (id: string, updatedAt: number, extra: Record<string, unknown> = {}) => JSON.stringify({ id, updatedAt, createdAt: 1, ...extra });
+  const w = (id: string, updatedAt: number, extra: Record<string, unknown> = {}): WireRecord => ({ store: 'entries', id, data: rec(id, updatedAt, extra), updatedAt, deleted: false });
+  const settings = {
+    businessName: 'Eski', textSize: 'buyuk', theme: 'dark', pinHash: 'h', pinSalt: 's', lastBackupAt: null, onboarded: true,
+    shop: { name: 'Dükkan' }, productGroups: ['a'],
+  } as unknown as Settings;
+
+  it('applyRemote keeps a newer dirty local row', async () => {
+    const m = memoryPort({ rows: [{ store: 'entries', id: 'X', data: rec('X', 9, { note: 'yerel' }), updatedAt: 9, dirty: true }] });
+    expect(await m.applyRemote([w('X', 4, { note: 'sunucu' })])).toBe(0);
+    const row = m.state.rows.get('entries/X')!;
+    expect(row.updatedAt).toBe(9);
+    expect(row.dirty).toBe(true);
+    expect(JSON.parse(row.data).note).toBe('yerel');
+  });
+
+  it('applyRemote takes remote over a clean newer local row', async () => {
+    const m = memoryPort({ rows: [{ store: 'entries', id: 'X', data: rec('X', 9, { note: 'yerel' }), updatedAt: 9, dirty: false }] });
+    expect(await m.applyRemote([w('X', 4, { note: 'sunucu' })])).toBe(1);
+    const row = m.state.rows.get('entries/X')!;
+    expect(row.updatedAt).toBe(4);
+    expect(row.dirty).toBe(false);
+    expect(JSON.parse(row.data).note).toBe('sunucu');
+  });
+
+  it('applyRemote applies a shop settings record and keeps per-phone keys', async () => {
+    const m = memoryPort({ settings: { ...settings, sharedUpdatedAt: 1 } });
+    const shop: WireRecord = { store: 'shop', id: 'settings', data: JSON.stringify({ businessName: 'Yeni', productGroups: ['b'], theme: 'light' }), updatedAt: 5, deleted: false };
+    expect(await m.applyRemote([shop])).toBe(1);
+    expect(m.state.settings?.businessName).toBe('Yeni');
+    expect(m.state.settings?.productGroups).toEqual(['b']);
+    expect(m.state.settings?.theme).toBe('dark');
+    expect(m.state.settings?.pinHash).toBe('h');
+    expect(m.state.settings?.sharedUpdatedAt).toBe(5);
+    expect(m.state.shopDirty).toBe(false);
+    expect(m.state.rows.size).toBe(0);
+  });
+
+  it('applyRemote keeps a dirty newer shop record but takes remote over a clean newer one', async () => {
+    const shop: WireRecord = { store: 'shop', id: 'settings', data: JSON.stringify({ businessName: 'Sunucu' }), updatedAt: 3, deleted: false };
+    const dirty = memoryPort({ settings: { ...settings, sharedUpdatedAt: 9 }, shopDirty: true });
+    expect(await dirty.applyRemote([shop])).toBe(0);
+    expect(dirty.state.settings?.businessName).toBe('Eski');
+    expect(dirty.state.shopDirty).toBe(true);
+    const clean = memoryPort({ settings: { ...settings, sharedUpdatedAt: 9 } });
+    expect(await clean.applyRemote([shop])).toBe(1);
+    expect(clean.state.settings?.businessName).toBe('Sunucu');
+    expect(clean.state.settings?.sharedUpdatedAt).toBe(3);
+  });
+
+  it('markClean clears shopDirty only for the sent sharedUpdatedAt', async () => {
+    const m = memoryPort({ settings: { ...settings, sharedUpdatedAt: 7 }, shopDirty: true });
+    const sent = (await m.getDirty()).find((x) => x.store === 'shop')!;
+    m.state.settings = { ...m.state.settings!, sharedUpdatedAt: 8 }; // edited during the push
+    await m.markClean([sent]);
+    expect(m.state.shopDirty).toBe(true);
+    m.state.settings = { ...m.state.settings!, sharedUpdatedAt: 7 };
+    await m.markClean([sent]);
+    expect(m.state.shopDirty).toBe(false);
+  });
+
+  it('getDirty skips demo rows and includes the shop record when shopDirty', async () => {
+    const m = memoryPort({
+      rows: [
+        { store: 'entries', id: 'A', data: rec('A', 2), updatedAt: 2, dirty: true },
+        { store: 'entries', id: 'D', data: rec('D', 2, { demo: true }), updatedAt: 2, dirty: true },
+        { store: 'entries', id: 'C', data: rec('C', 2), updatedAt: 2, dirty: false },
+        { store: 'parties', id: 'P', data: rec('P', 3, { deletedAt: 3 }), updatedAt: 3, dirty: true },
+      ],
+      settings: { ...settings, sharedUpdatedAt: 6 },
+      shopDirty: true,
+    });
+    const got = await m.getDirty();
+    expect(got.map((x) => `${x.store}/${x.id}`).sort()).toEqual(['entries/A', 'parties/P', 'shop/settings']);
+    expect(got.find((x) => x.id === 'P')?.deleted).toBe(true);
+    m.state.shopDirty = false;
+    expect((await m.getDirty()).some((x) => x.store === 'shop')).toBe(false);
+  });
+
+  it('markClean leaves a row edited during the push dirty', async () => {
+    const m = memoryPort({ rows: [{ store: 'entries', id: 'A', data: rec('A', 2), updatedAt: 2, dirty: true }] });
+    const sent = await m.getDirty();
+    m.state.rows.set('entries/A', { store: 'entries', id: 'A', data: rec('A', 3), updatedAt: 3, dirty: true });
+    await m.markClean(sent);
+    expect(m.state.rows.get('entries/A')?.dirty).toBe(true);
+  });
+
+  it('cursor round-trips', async () => {
+    const m = memoryPort();
+    await m.setCursor(12);
+    expect(await m.getCursor()).toBe(12);
   });
 });

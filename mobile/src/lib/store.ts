@@ -2,12 +2,15 @@ import { useSyncExternalStore } from 'react';
 import * as db from './db';
 import { todayISO } from './dates';
 import { newId } from './ids';
+import { SHARED_SETTINGS_KEYS } from './sync';
 import { accountBalances, isActive, kasaBalance, partyBalances, receivables } from './ledger';
 import { fillDemoCosts } from './demo';
 import { EMPTY_SHOP, seedShopName } from './documents';
 import type { CostChange } from './purchase';
 import { stockLevels } from './stock';
 import type { Account, Category, CategoryKind, Cheque, ChequeStatus, Entry, HandwrittenReceipt, ISODate, Kurus, LedgerData, Party, Product, Settings, ShopInfo, StockCount } from './types';
+
+const CLOUD_GUARD = 'Önce buluttan ayrılın';
 
 export const DEFAULT_SETTINGS: Settings = {
   businessName: '',
@@ -176,10 +179,25 @@ function defaultCategories(): Category[] {
   return DEFAULT_CATEGORIES.map(([name, kind], i) => stamp({ name, kind, deletedAt: null, createdAt: t0 + i }) as Category);
 }
 
+function loadedPatch(data: Awaited<ReturnType<typeof db.loadAll>>, categories: Category[]): Partial<State> {
+  return {
+    entries: data.entries,
+    parties: data.parties,
+    cheques: data.cheques,
+    categories,
+    products: data.products,
+    accounts: data.accounts,
+    stockCounts: data.stockCounts,
+    handwritten: data.handwritten,
+    settings: { ...DEFAULT_SETTINGS, ...(data.settings ?? {}), shop: { ...EMPTY_SHOP, ...(data.settings?.shop ?? {}) } },
+  };
+}
+
 export async function init() {
   const data = await db.loadAll();
   let cats = data.categories;
-  if (cats.length === 0) {
+  // A phone interrupted while joining a shop must not seed categories: they would be pushed as duplicates.
+  if (cats.length === 0 && (await db.getMeta('cloud')) === null) {
     cats = defaultCategories();
     await db.putMany('categories', cats);
   }
@@ -199,24 +217,21 @@ export async function init() {
     await db.saveSettings(seeded);
     data.settings = seeded;
   }
-  set({
-    entries: data.entries,
-    parties: data.parties,
-    cheques: data.cheques,
-    categories: cats,
-    products: data.products,
-    accounts: data.accounts,
-    stockCounts: data.stockCounts,
-    handwritten: data.handwritten,
-    settings: { ...DEFAULT_SETTINGS, ...(data.settings ?? {}), shop: { ...EMPTY_SHOP, ...(data.settings?.shop ?? {}) } },
-    ready: true,
-    today: todayISO(),
-  });
+  set({ ...loadedPatch(data, cats), ready: true, today: todayISO() });
   setInterval(() => {
     const t = todayISO();
     if (t !== state.today) set({ today: t });
   }, 30_000);
 }
+
+/** Re-reads the database into the state (after a sync pulled records in). Settings come back whole, so per-phone keys stay. */
+export async function reload() {
+  const data = await db.loadAll();
+  set(loadedPatch(data, data.categories));
+}
+
+/** Whether cloud sync is on. The database's tracking flag is the one source of truth. */
+export const isCloudOn = () => db.isTracking();
 
 export type EntryDraft = Omit<Entry, 'id' | 'createdAt' | 'updatedAt' | 'deletedAt'> & Partial<Pick<Entry, 'id' | 'createdAt' | 'deletedAt'>>;
 
@@ -568,9 +583,10 @@ export async function removeCategory(id: string) {
 }
 
 export async function updateSettings(patch: Partial<Settings>) {
-  const next = { ...state.settings, ...patch };
+  const shared = isCloudOn() && SHARED_SETTINGS_KEYS.some((k) => k in patch);
+  const next = { ...state.settings, ...patch, ...(shared ? { sharedUpdatedAt: Date.now() } : {}) };
   set({ settings: next });
-  await db.saveSettings(next);
+  await db.saveSettings(next, shared);
 }
 
 export function snapshot(): LedgerData {
@@ -588,6 +604,7 @@ export function snapshot(): LedgerData {
 
 /** Replaces everything on the phone with `data`. Keeps this phone's PIN, text size and theme. */
 export async function replaceData(data: LedgerData, businessName?: string, shop?: ShopInfo) {
+  if (isCloudOn()) throw new Error(CLOUD_GUARD);
   const settings: Settings = {
     ...state.settings,
     businessName: businessName ?? state.settings.businessName,
@@ -640,6 +657,7 @@ export async function removeDemo() {
 }
 
 export async function wipeEverything() {
+  if (isCloudOn()) throw new Error(CLOUD_GUARD);
   const categories = defaultCategories();
   const settings: Settings = { ...DEFAULT_SETTINGS, textSize: state.settings.textSize, theme: state.settings.theme };
   const empty = { entries: [], parties: [], cheques: [], categories, products: [], accounts: [], stockCounts: [], handwritten: [] };

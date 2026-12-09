@@ -136,3 +136,85 @@ export async function syncOnce(
   }
   return { pushed, pulled, oversize };
 }
+
+export interface MemRow {
+  store: string;
+  id: string;
+  data: string;
+  updatedAt: number;
+  dirty: boolean;
+}
+
+export interface MemState {
+  rows: Map<string, MemRow>;
+  settings: Settings | null;
+  shopDirty: boolean;
+  cursor: number;
+}
+
+/**
+ * In-memory reference for the SQLite port in db.ts. The two must follow the same rules, and these
+ * tests are how those rules are checked (expo-sqlite cannot run under vitest).
+ */
+export function memoryPort(init: Partial<Omit<MemState, 'rows'>> & { rows?: MemRow[] } = {}): SyncPort & { state: MemState } {
+  const state: MemState = {
+    rows: new Map((init.rows ?? []).map((r) => [`${r.store}/${r.id}`, r])),
+    settings: init.settings ?? null,
+    shopDirty: init.shopDirty ?? false,
+    cursor: init.cursor ?? 0,
+  };
+  return {
+    state,
+    async getDirty() {
+      const out: WireRecord[] = [];
+      for (const r of state.rows.values()) {
+        if (!r.dirty) continue;
+        const w = toWire(r.store as RecordStore, JSON.parse(r.data));
+        if (w) out.push(w);
+      }
+      if (state.shopDirty && state.settings) {
+        const w = shopSettingsWire(state.settings);
+        if (w) out.push(w);
+      }
+      return out;
+    },
+    async markClean(sent) {
+      for (const w of sent) {
+        if (w.store === 'shop') {
+          if (w.id === SHOP_RECORD_ID && state.settings?.sharedUpdatedAt === w.updatedAt) state.shopDirty = false;
+          continue;
+        }
+        const r = state.rows.get(`${w.store}/${w.id}`);
+        if (r && r.updatedAt === w.updatedAt) r.dirty = false;
+      }
+    },
+    async applyRemote(recs) {
+      let n = 0;
+      for (const w of recs) {
+        if (w.store === 'shop') {
+          if (w.id !== SHOP_RECORD_ID) continue;
+          const local = state.settings ?? ({} as Settings);
+          const known = local.sharedUpdatedAt;
+          if (!takeRemote(known == null ? undefined : { updatedAt: known, dirty: state.shopDirty }, w)) continue;
+          // takeRemote already decided; drop the stamp so mergeShopSettings does not refuse a clean newer copy.
+          state.settings = mergeShopSettings({ ...local, sharedUpdatedAt: undefined }, w);
+          state.shopDirty = false;
+          n++;
+          continue;
+        }
+        const key = `${w.store}/${w.id}`;
+        const cur = state.rows.get(key);
+        if (!takeRemote(cur && { updatedAt: cur.updatedAt, dirty: cur.dirty }, w)) continue;
+        state.rows.set(key, { store: w.store, id: w.id, data: w.data, updatedAt: w.updatedAt, dirty: false });
+        n++;
+      }
+      return n;
+    },
+    async getCursor() {
+      return state.cursor;
+    },
+    async setCursor(n) {
+      state.cursor = n;
+    },
+  };
+}

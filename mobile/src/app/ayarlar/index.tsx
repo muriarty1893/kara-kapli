@@ -198,7 +198,12 @@ export default function SettingsScreen() {
               danger: true,
               typeToConfirm: 'SİL',
             });
-            if (ok) await wipeEverything();
+            if (!ok) return;
+            try {
+              await wipeEverything();
+            } catch (err) {
+              toast(err instanceof Error ? err.message : 'Silinemedi.', undefined, 8000);
+            }
           }}
         />
       </Section>
