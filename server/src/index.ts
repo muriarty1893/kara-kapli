@@ -1,5 +1,6 @@
 import { createRemoteJWKSet, type JWTVerifyGetKey } from 'jose';
 import { fail } from './http';
+import { pull, push } from './sync';
 import { createInvite, createShop, deleteShop, joinShop, listDevices, removeDevice } from './shops';
 
 export interface Env {
@@ -28,6 +29,8 @@ export const routes: Record<string, Handler> = {
   'GET /v1/devices': listDevices,
   'DELETE /v1/devices/:id': removeDevice,
   'DELETE /v1/shop': deleteShop,
+  'POST /v1/sync/push': push,
+  'GET /v1/sync/pull': pull,
 };
 
 function matchRoute(method: string, path: string): { handler: Handler; params: Record<string, string> } | null {
