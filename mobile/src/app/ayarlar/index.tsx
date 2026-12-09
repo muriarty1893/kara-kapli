@@ -6,12 +6,14 @@ import { todayISO } from '../../lib/dates';
 import { shareText } from '../../lib/files';
 import { removeDemo, snapshot, updateSettings, useLedger, wipeEverything } from '../../lib/store';
 import type { TextSize, ThemePref } from '../../lib/types';
+import { cloudAvailable, useCloudStatus } from '../../lib/cloud';
 import { Btn, Disc, Field, Icon, Input, List, Plate, Row, Section, Seg, TopBar } from '../../ui/components';
 import { confirmDialog, toast } from '../../ui/feedback';
 import { exportAllToExcel, exportProductsToExcel, importFromExcel, shareTemplate } from '../../ui/excelActions';
 import { restoreFromPicker } from '../../ui/restore';
 import { installUpdate, refreshUpdate, useAvailableUpdate } from '../../ui/UpdateBanner';
 import { currentBuild, currentVersion } from '../../lib/update';
+import { cloudStatusLines } from '../../ui/CloudQr';
 import { Screen } from '../../ui/shell';
 import { space, useTheme } from '../../ui/theme';
 
@@ -23,6 +25,7 @@ export default function SettingsScreen() {
   const s = L.settings;
   const [name, setName] = useState(s.businessName);
   const up = useAvailableUpdate();
+  const cloud = useCloudStatus();
   const days = s.lastBackupAt ? Math.floor((Date.now() - s.lastBackupAt) / DAY) : null;
 
   const backup = async () => {
@@ -91,6 +94,18 @@ export default function SettingsScreen() {
             ]}
           />
         </Field>
+      </Section>
+
+      <Section title="Bulut yedek">
+        <List>
+          <Row
+            onPress={() => router.push('/ayarlar/bulut')}
+            leading={<Disc icon="cloud-outline" tone="cobalt" />}
+            title="Bulut yedek"
+            sub={cloudAvailable ? cloudStatusLines(cloud).join(' · ') || 'Kapalı' : 'Yakında'}
+            chevron
+          />
+        </List>
       </Section>
 
       <Section title="Yedek">

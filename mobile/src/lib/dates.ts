@@ -101,3 +101,13 @@ export function dueText(due: ISODate, today = todayISO()): string {
   if (diff === -1) return 'Vadesi dün geçti';
   return `${-diff} gün geçti`;
 }
+
+/** "az önce", "5 dk önce", "3 sa önce", "2 gün önce" for a past moment in ms. */
+export function relativeTime(then: number, now = Date.now()): string {
+  const mins = Math.floor(Math.max(0, now - then) / 60_000);
+  if (mins < 1) return 'az önce';
+  if (mins < 60) return `${mins} dk önce`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `${hours} sa önce`;
+  return `${Math.floor(hours / 24)} gün önce`;
+}

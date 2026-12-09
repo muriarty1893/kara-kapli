@@ -6,6 +6,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Btn } from './components';
 import { radius, space, useTheme } from './theme';
 
+const QR_TYPES: BarcodeType[] = ['qr'];
+
 /** Product barcodes plus the common 1D codes printed on shelf labels. QR is left out on purpose. */
 const TYPES: BarcodeType[] = ['ean13', 'ean8', 'upc_a', 'upc_e', 'code128', 'code39', 'code93', 'itf14', 'codabar'];
 
@@ -20,7 +22,7 @@ export interface ScanOutcome {
  * the message stays on screen. With `once`, the first good read closes the scanner.
  * Render it only while it should be open: `{scanning && <BarcodeScanner … />}`.
  */
-export function BarcodeScanner(props: { onClose: () => void; onScan: (code: string) => ScanOutcome; once?: boolean; title: string }) {
+export function BarcodeScanner(props: { onClose: () => void; onScan: (code: string) => ScanOutcome; once?: boolean; title: string; qr?: boolean }) {
   const { c, type } = useTheme();
   const insets = useSafeAreaInsets();
   const [perm, requestPerm] = useCameraPermissions();
@@ -59,10 +61,10 @@ export function BarcodeScanner(props: { onClose: () => void; onScan: (code: stri
   else
     body = (
       <>
-        <CameraView style={StyleSheet.absoluteFill} facing="back" barcodeScannerSettings={{ barcodeTypes: TYPES }} onBarcodeScanned={(r) => read(r.data)} />
+        <CameraView style={StyleSheet.absoluteFill} facing="back" barcodeScannerSettings={{ barcodeTypes: props.qr ? QR_TYPES : TYPES }} onBarcodeScanned={(r) => read(r.data)} />
         <View pointerEvents="none" style={styles.center}>
           <View style={styles.frame} />
-          <Text style={[type.body, styles.help]}>Barkodu çerçevenin içine tutun</Text>
+          <Text style={[type.body, styles.help]}>{props.qr ? 'Kodu çerçevenin içine tutun' : 'Barkodu çerçevenin içine tutun'}</Text>
         </View>
       </>
     );

@@ -8,6 +8,7 @@ import { periodTotals, salesBreakdown, upcomingCheques } from '../../lib/ledger'
 import { formatTL } from '../../lib/money';
 import { removeDemo, useLedger } from '../../lib/store';
 import { Banner, Btn, Empty, Icon, IconBtn, List, MoreLink, PersonDisc, Plate, Row, Section, StrikingAmount } from '../../ui/components';
+import { CloudStaleBanner } from '../../ui/CloudQr';
 import { confirmDialog, toast } from '../../ui/feedback';
 import { ChequeRow, EntryRow } from '../../ui/rows';
 import { Screen } from '../../ui/shell';
@@ -118,6 +119,7 @@ export default function Home() {
   return (
     <Screen header={header} nav="/" scrollHeader>
       <UpdateBanner />
+      <CloudStaleBanner />
       {toCheck.length > 0 && (
         <Banner
           icon="alert-outline"
