@@ -1,6 +1,6 @@
 # Security Policy
 
-Hesap Defteri keeps all business data on the user's phone. The only network request the app makes is a version check against `api.github.com`.
+Hesap Defteri keeps all business data on the user's phone by default. With the optional, opt-in "Bulut yedek" cloud sync off, the only network request the app makes is a version check against `api.github.com`. When the user turns it on, ledger data is also sent to a Cloudflare Worker backend (see `/gizlilik`).
 
 ## Supported versions
 

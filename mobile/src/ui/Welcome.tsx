@@ -34,7 +34,7 @@ export function Welcome() {
         </Text>
         <Text style={[type.body, { color: c.ink2 }]}>
           Satışları, tahsilatları, veresiyeleri ve toptancı borçlarını buraya yazın. Kim ne kadar borçlu, kime ne kadar borcunuz var, kasada ne var; hepsi bir bakışta.
-          Kayıtlar yalnızca bu telefonda kalır.
+          Kayıtlar varsayılan olarak yalnızca bu telefonda kalır; isteğe bağlı Bulut yedeği sonradan açabilirsiniz.
         </Text>
         <Field label="Adınız" hint="Sonra Ayarlar’dan değiştirebilirsiniz.">
           <Input value={name} onChangeText={setName} placeholder="Örn. Mehmet" autoCapitalize="words" accessibilityLabel="Adınız" />

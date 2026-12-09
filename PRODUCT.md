@@ -42,14 +42,13 @@ Confirmed:
 - Optional stock per product: worked out from the latest count plus later sales (−) and itemised purchases (+); it stops at 0 and then asks for a count, and never blocks a sale. No low-stock warnings (his choice).
 - Purchases (credit or cash) can optionally be entered product by product; afterwards the app asks whether to update cost prices and raise selling prices by the same %.
 - Reports show profit per product group and per product.
-- Data lives only on the phone; backup and restore via an exported file.
+- Data lives on the phone by default; optional opt-in cloud backup and sync ("Bulut yedek"); backup and restore via an exported file.
 - Works offline; installable to the home screen.
 
 Inferred (chosen by Claude, not yet confirmed by the user):
 - KDV calculator, upcoming-due reminders inside the app, WhatsApp reminder messages to debtors, optional PIN lock, CSV export for an accountant.
 
 Open / later:
-- Cloud sync across devices.
 - Multi-user access.
 
 ## Brand Commitments

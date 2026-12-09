@@ -111,7 +111,7 @@ export default function SettingsScreen() {
       <Section title="Yedek">
         <Plate tone="quiet" style={{ padding: space.s4, paddingHorizontal: space.s5 }}>
           <Text style={[type.body, { color: c.ink2 }]}>
-            Kayıtlar yalnızca bu telefonda duruyor. Telefon bozulur ya da değişirse yedek dosyasıyla geri gelir.{' '}
+            Bulut yedek kapalıyken kayıtlar yalnızca bu telefonda durur. Telefon bozulur ya da değişirse yedek dosyasıyla geri gelir.{' '}
             <Text style={{ fontFamily: 'Barlow_600SemiBold', color: c.ink }}>
               {days === null ? 'Henüz yedek alınmadı.' : days === 0 ? 'Son yedek bugün alındı.' : `Son yedek ${days} gün önce alındı.`}
             </Text>

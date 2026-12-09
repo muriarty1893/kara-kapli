@@ -6,7 +6,7 @@
 
 **An offline bookkeeping app for small shops, designed for people who don't like apps.**
 
-Big text, big buttons, plain Turkish. Sales, credit accounts (veresiye), collections, cheques and reports, all on the phone with no account and no server.
+Big text, big buttons, plain Turkish. Sales, credit accounts (veresiye), collections, cheques and reports, all on the phone by default, with no account and no server (cloud backup is optional and off until you turn it on).
 
 [![CI](https://github.com/muriarty1893/kara-kapli/actions/workflows/ci.yml/badge.svg)](https://github.com/muriarty1893/kara-kapli/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/muriarty1893/kara-kapli?label=download&color=1d3c8f)](https://github.com/muriarty1893/kara-kapli/releases/latest)
@@ -35,7 +35,7 @@ Hesap Defteri was built for one real shopkeeper, the author's father, and is sha
 
 - **The fastest path is the add path.** A sale or a collection takes a few taps, or one sentence spoken aloud.
 - **Nothing is ever lost.** Records are cancelled, not deleted, and stay restorable. Every action can be undone.
-- **No account, no cloud, no tracking.** Data lives in SQLite on the phone. The only network call checks GitHub for a new version.
+- **No account, no tracking; cloud is opt-in.** By default data lives in SQLite on the phone and the only network call checks GitHub for a new version. Optional "Bulut yedek" (Google sign-in) syncs to a Cloudflare backend only if you turn it on.
 - **Legible first.** Large type that follows the phone's font size, 48 dp+ tap targets, amounts also written out in words ("Yalnız bin iki yüz elli lira").
 
 ## Features
