@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from 'react';
 import { bookPending } from '../lib/handwrittenReader';
 import { AppState, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { startCloud } from '../lib/cloud';
 import { getState, init, useStore } from '../lib/store';
 import { DialogHost, SnackHost } from '../ui/feedback';
 import { LockScreen } from '../ui/LockScreen';
@@ -38,7 +39,16 @@ export default function RootLayout() {
   const hiddenAt = useRef(0);
 
   useEffect(() => {
-    void init();
+    // Cloud tracking starts only after init(): its one-off upgrades must not be sent as changes.
+    let stopCloud: (() => void) | undefined;
+    let gone = false;
+    void init().then(() => {
+      if (!gone) stopCloud = startCloud();
+    });
+    return () => {
+      gone = true;
+      stopCloud?.();
+    };
   }, []);
 
   useEffect(() => {

@@ -1,0 +1,360 @@
+// Cloud sync wiring: sign-in, create/join/leave and the background loop. No React Native or expo
+// imports, so vitest runs it with fakes; cloud.ts builds the real instance.
+import { makeBackup } from './backup';
+import { CloudError } from './cloudApi';
+import type { CloudApi, Enrolled } from './cloudApi';
+import { toISO } from './dates';
+import { SHARED_SETTINGS_KEYS, syncOnce } from './sync';
+import type { SyncPort } from './sync';
+import type { LedgerData, Settings } from './types';
+
+export type CloudState = 'off' | 'idle' | 'syncing' | 'offline' | 'error' | 'removed';
+
+export type CloudStatus = {
+  state: CloudState;
+  lastSyncAt: number | null;
+  pending: number;
+  oversize: number;
+  message: string | null;
+};
+
+/** Secure-store key of the device token (kept out of SQLite, so out of Android's Google backup). */
+export const CLOUD_TOKEN_KEY = 'cloudDeviceToken';
+
+export const MSG_REMOVED = 'Bu telefon buluttan çıkarıldı';
+export const MSG_OFFLINE = 'İnternet yok, sonra gönderilecek';
+export const MSG_UPDATE = 'Uygulamayı güncelleyin';
+export const MSG_BROKEN = 'Bulut şu an çalışmıyor, sonra tekrar denenecek';
+export const MSG_ALREADY_ON = 'Bu telefon zaten bulutta';
+export const MSG_BACKUP_FAILED = 'Önceki defter yedeklenemedi, katılma durduruldu';
+
+const PERIOD_MS = 30_000;
+const DEBOUNCE_MS = 3_000;
+const BACKOFF_MS = [30_000, 60_000, 120_000, 300_000];
+/** How long leaving waits for the server to forget this phone before going on without it. */
+const LEAVE_REMOVE_WAIT_MS = 5_000;
+
+/** Stores that count as "real books" when deciding whether joining needs a backup first. Categories alone do not. */
+const BOOK_STORES = ['entries', 'parties', 'cheques', 'products', 'accounts', 'stockCounts', 'handwritten'] as const;
+const LEDGER_STORES = ['entries', 'parties', 'cheques', 'categories', 'products', 'accounts', 'stockCounts', 'handwritten'] as const;
+
+const OFF: CloudStatus = { state: 'off', lastSyncAt: null, pending: 0, oversize: 0, message: null };
+
+/** meta.cloud. The pull cursor lives in its own meta key ('cursor'), owned by db.syncPort(). */
+interface CloudMeta {
+  shopId: string;
+  deviceId: string;
+  lastSyncAt?: number | null;
+}
+
+export interface CloudDb {
+  setTracking(on: boolean, onChange?: () => void): void;
+  isTracking(): boolean;
+  markAllDirty(): Promise<void>;
+  syncPort(): SyncPort;
+  getMeta(key: string): Promise<string | null>;
+  setMeta(key: string, value: string | null): Promise<void>;
+  replaceAll(data: LedgerData, settings: Settings): Promise<void>;
+  patchSettings(patch: Partial<Settings>, shared?: boolean, fallback?: Settings): Promise<Settings>;
+}
+
+export interface CloudDeps {
+  api: CloudApi;
+  /**
+   * Google sign-in; resolves with an ID token whose audience is the web client ID.
+   * Rejects with `CloudError(0, 'cancelled')` when the user closes the account picker (the UI ignores that one).
+   */
+  signIn(): Promise<string>;
+  /** Shown in the shop's phone list. */
+  deviceLabel(): string;
+  secure: {
+    get(key: string): Promise<string | null>;
+    set(key: string, value: string): Promise<void>;
+    remove(key: string): Promise<void>;
+  };
+  files: {
+    /** App documents folder URI ending in '/', or null when unavailable. */
+    documentDir: string | null;
+    /** Writes a text file, creating its folder. */
+    writeText(path: string, text: string): Promise<void>;
+  };
+  db: CloudDb;
+  store: {
+    reload(): Promise<void>;
+    getState(): LedgerData & { settings: Settings };
+    wipeEverything(): Promise<void>;
+  };
+  appState: {
+    currentState?: string | null;
+    addEventListener(type: 'change', cb: (state: string) => void): { remove(): void };
+  };
+  now?: () => number;
+}
+
+export const isCancelled = (e: unknown) => e instanceof CloudError && e.code === 'cancelled';
+
+export function makeCloud(deps: CloudDeps) {
+  const { api, db, store } = deps;
+  const now = deps.now ?? Date.now;
+
+  let status: CloudStatus = OFF;
+  const listeners = new Set<() => void>();
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let running = false;
+  let again = false;
+  let failures = 0;
+  let foreground = true;
+  /** Bumped on enrol and leave, so a sync that was running across one of those drops its result. */
+  let epoch = 0;
+
+  function setStatus(patch: Partial<CloudStatus>) {
+    status = { ...status, ...patch };
+    listeners.forEach((l) => l());
+  }
+
+  function clearTimer() {
+    if (timer) clearTimeout(timer);
+    timer = null;
+  }
+
+  function schedule(ms: number) {
+    clearTimer();
+    timer = setTimeout(() => {
+      timer = null;
+      void runSync();
+    }, ms);
+  }
+
+  async function readMeta(): Promise<CloudMeta | null> {
+    const raw = await db.getMeta('cloud');
+    if (!raw) return null;
+    try {
+      const m = JSON.parse(raw) as CloudMeta;
+      return m && typeof m.deviceId === 'string' ? m : null;
+    } catch {
+      return null;
+    }
+  }
+
+  async function pendingCount(port: SyncPort): Promise<number> {
+    try {
+      return (await port.getDirty()).length;
+    } catch {
+      return status.pending;
+    }
+  }
+
+  /** Debounced: a local change is sent a few seconds later. During a backoff the scheduled retry carries it. */
+  function requestSync() {
+    if (!db.isTracking() || failures > 0) return;
+    if (running) {
+      again = true;
+      return;
+    }
+    schedule(DEBOUNCE_MS);
+  }
+
+  /** One push+pull. Never two at once: a request that arrives meanwhile runs once more when this one is done. Never rejects. */
+  async function runSync(): Promise<void> {
+    if (!db.isTracking()) return;
+    if (running) {
+      again = true;
+      return;
+    }
+    running = true;
+    again = false;
+    clearTimer();
+    const my = epoch;
+    let next = PERIOD_MS;
+    setStatus({ state: 'syncing' });
+    try {
+      const port = db.syncPort();
+      try {
+        const r = await syncOnce(port, api);
+        if (my !== epoch) return;
+        // Pulled records (or a pulled shop name) are in the db; bring the screens up to date.
+        if (r.pulled > 0) await store.reload();
+        const lastSyncAt = now();
+        const m = await readMeta();
+        if (m) await db.setMeta('cloud', JSON.stringify({ ...m, lastSyncAt }));
+        failures = 0;
+        setStatus({ state: 'idle', lastSyncAt, pending: await pendingCount(port), oversize: r.oversize, message: null });
+      } catch (e) {
+        if (my !== epoch) return;
+        if (e instanceof CloudError && e.status === 401) {
+          // Phone removed or shop deleted: stop syncing, keep every local record.
+          await leave(false, 'removed').catch(() => setStatus({ ...OFF, state: 'removed', message: MSG_REMOVED }));
+          return;
+        }
+        failures++;
+        next = BACKOFF_MS[Math.min(failures, BACKOFF_MS.length) - 1];
+        const pending = await pendingCount(port);
+        if (e instanceof CloudError && (e.status === 0 || e.status >= 500)) setStatus({ state: 'offline', pending, message: MSG_OFFLINE });
+        else if (e instanceof CloudError && e.status === 426) setStatus({ state: 'error', pending, message: MSG_UPDATE });
+        else setStatus({ state: 'error', pending, message: MSG_BROKEN });
+      }
+    } finally {
+      running = false;
+    }
+    if (my !== epoch || !db.isTracking()) return;
+    if (again && failures === 0) {
+      again = false;
+      return runSync();
+    }
+    again = false;
+    if (foreground) schedule(next);
+  }
+
+  async function settleWithin(p: Promise<unknown>, ms: number) {
+    let t: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([p.catch(() => undefined), new Promise((res) => (t = setTimeout(res, ms)))]);
+    if (t) clearTimeout(t);
+  }
+
+  async function leave(tellServer: boolean, end: 'off' | 'removed') {
+    epoch++;
+    clearTimer();
+    failures = 0;
+    again = false;
+    const m = await readMeta();
+    db.setTracking(false);
+    // Best effort: offline or already removed, the phone still leaves.
+    if (tellServer && m) await settleWithin(api.removeDevice(m.deviceId).catch(() => undefined), LEAVE_REMOVE_WAIT_MS);
+    await deps.secure.remove(CLOUD_TOKEN_KEY);
+    await db.setMeta('cloud', null);
+    await db.setMeta('cursor', null);
+    await db.setMeta('shopDirty', null);
+    setStatus(end === 'removed' ? { ...OFF, state: 'removed', message: MSG_REMOVED } : OFF);
+  }
+
+  /** Token first, then meta: a crash in between leaves an unused token, never meta without a token. */
+  async function enrol(e: Enrolled) {
+    epoch++;
+    failures = 0;
+    await deps.secure.set(CLOUD_TOKEN_KEY, e.token);
+    await db.setMeta('cursor', null);
+    await db.setMeta('cloud', JSON.stringify({ shopId: e.shopId, deviceId: e.deviceId, lastSyncAt: null } satisfies CloudMeta));
+    db.setTracking(true, requestSync);
+    setStatus({ ...OFF, state: 'idle' });
+  }
+
+  function hasRealBooks(d: LedgerData): boolean {
+    return BOOK_STORES.some((s) => (d[s] ?? []).some((r) => !r.demo));
+  }
+
+  function ledgerOf(d: LedgerData): LedgerData {
+    const out = {} as Record<string, unknown>;
+    for (const s of LEDGER_STORES) out[s] = d[s] ?? [];
+    return out as unknown as LedgerData;
+  }
+
+  /** This phone's own settings (PIN, theme, text size, onboarded...); the shop's shared ones come with the pull. */
+  function perPhoneSettings(s: Settings): Settings {
+    const out: Record<string, unknown> = { ...s };
+    for (const k of SHARED_SETTINGS_KEYS) delete out[k];
+    delete out.sharedUpdatedAt;
+    return out as unknown as Settings;
+  }
+
+  async function createShop(): Promise<void> {
+    if (db.isTracking()) throw new Error(MSG_ALREADY_ON);
+    const idToken = await deps.signIn();
+    const e = await api.createShop(idToken, deps.deviceLabel());
+    await enrol(e);
+    await db.markAllDirty();
+    // markAllDirty stamps stored settings; this also covers a phone that has never saved any.
+    await db.patchSettings({ sharedUpdatedAt: now() }, true, store.getState().settings);
+    await store.reload();
+    await runSync();
+  }
+
+  async function joinShop(code: string): Promise<{ backupPath: string | null }> {
+    if (db.isTracking()) throw new Error(MSG_ALREADY_ON);
+    const st = store.getState();
+    let backupPath: string | null = null;
+    // The backup is written before anything else, so a failure stops the join with nothing changed
+    // and the single-use invite code not spent.
+    if (hasRealBooks(st)) {
+      const at = new Date(now());
+      try {
+        if (!deps.files.documentDir) throw new Error('no document directory');
+        const path = `${deps.files.documentDir}yedekler/katilmadan-once-${toISO(at)}.json`;
+        await deps.files.writeText(path, JSON.stringify(makeBackup(ledgerOf(st), st.settings.businessName, st.settings.shop, at)));
+        backupPath = path;
+      } catch {
+        throw new Error(MSG_BACKUP_FAILED);
+      }
+    }
+    const idToken = await deps.signIn();
+    const e = await api.join(idToken, code.trim(), deps.deviceLabel());
+    await db.replaceAll(ledgerOf({} as LedgerData), perPhoneSettings(st.settings));
+    await enrol(e);
+    await store.reload();
+    await runSync();
+    return { backupPath };
+  }
+
+  async function leaveCloud(): Promise<void> {
+    await leave(true, 'off');
+  }
+
+  async function deleteCloudData(): Promise<void> {
+    await api.deleteShop();
+    // The token is dead now, so there is no device to remove.
+    await leave(false, 'off');
+  }
+
+  /** "Unuttum" on the PIN screen: leave the cloud first (the shop's books stay there), then wipe this phone. */
+  async function forgetPinAndWipe(): Promise<void> {
+    if (db.isTracking() || (await readMeta())) await leave(true, 'off');
+    await store.wipeEverything();
+  }
+
+  /** Call after store.init(): init's one-off upgrades must not be marked for sending. Returns a stop function. */
+  function startCloud(): () => void {
+    let stopped = false;
+    foreground = deps.appState.currentState == null || deps.appState.currentState === 'active';
+    const sub = deps.appState.addEventListener('change', (s) => {
+      if (s === 'active') {
+        foreground = true;
+        void runSync();
+      } else if (s === 'background') {
+        foreground = false;
+        clearTimer();
+      }
+    });
+    void (async () => {
+      const m = await readMeta();
+      if (stopped || !m) return;
+      // A missing token (say, the db came back from a phone backup) surfaces as 401 and leaves cleanly.
+      db.setTracking(true, requestSync);
+      setStatus({ ...OFF, state: 'idle', lastSyncAt: m.lastSyncAt ?? null });
+      await runSync();
+    })().catch(() => undefined);
+    return () => {
+      stopped = true;
+      sub.remove();
+      clearTimer();
+    };
+  }
+
+  return {
+    getStatus: () => status,
+    subscribe(l: () => void) {
+      listeners.add(l);
+      return () => {
+        listeners.delete(l);
+      };
+    },
+    requestSync,
+    syncNow: runSync,
+    startCloud,
+    createShop,
+    joinShop,
+    leaveCloud,
+    deleteCloudData,
+    forgetPinAndWipe,
+  };
+}
+
+export type Cloud = ReturnType<typeof makeCloud>;

@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { hashPin } from '../lib/pin';
-import { getState, wipeEverything } from '../lib/store';
+import { forgetPinAndWipe } from '../lib/cloud';
+import { getState, isCloudOn } from '../lib/store';
 import { Brand } from './Brand';
 import { confirmDialog, toast } from './feedback';
 import { PinDots, PinPad, PlainKey } from './PinPad';
@@ -48,14 +49,17 @@ export function LockScreen(props: { onUnlock: () => void }) {
               onPress={async () => {
                 const ok = await confirmDialog({
                   title: 'Şifrenizi mi unuttunuz?',
-                  body: 'Şifre olmadan kayıtlar açılamaz. Uygulamayı sıfırlayıp yedek dosyanızdan geri yükleyebilirsiniz. Sıfırlayınca telefondaki kayıtlar silinir.',
+                  body: isCloudOn()
+                    ? 'Şifre olmadan kayıtlar açılamaz. Bu telefon buluttan ayrılacak ve içindeki defter silinecek. Dükkânın defteri bulutta durur; bu telefonu sonra yeniden katabilirsiniz.'
+                    : 'Şifre olmadan kayıtlar açılamaz. Uygulamayı sıfırlayıp yedek dosyanızdan geri yükleyebilirsiniz. Sıfırlayınca telefondaki kayıtlar silinir.',
                   confirm: 'Sıfırla',
                   danger: true,
                   typeToConfirm: 'SİL',
                 });
                 if (!ok) return;
                 try {
-                  await wipeEverything();
+                  // With cloud on this leaves the cloud first (wiping is refused while it is on).
+                  await forgetPinAndWipe();
                 } catch (err) {
                   toast(err instanceof Error ? err.message : 'Sıfırlanamadı.', undefined, 8000);
                   return;

@@ -55,12 +55,25 @@
         }
       ],
       "./plugins/withNavBarContrast",
-      "./plugins/withReleaseSigning"
+      "./plugins/withReleaseSigning",
+      "expo-secure-store",
+      [
+        "@react-native-google-signin/google-signin",
+        {
+          "iosUrlScheme": "com.googleusercontent.apps.placeholder"
+        }
+      ]
     ],
     "scheme": "karakapli",
     "backgroundColor": "#edf1f7",
     "experiments": {
       "typedRoutes": false
+    },
+    "extra": {
+      "cloud": {
+        "apiUrl": "",
+        "googleWebClientId": ""
+      }
     }
   }
 }
