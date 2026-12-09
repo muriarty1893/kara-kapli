@@ -3,9 +3,8 @@ import { useEffect, useState } from 'react';
 import { Modal, ScrollView, Text, View } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import type { CloudStatus } from '../lib/cloud';
 import { CloudError, useCloudStatus } from '../lib/cloud';
-import { relativeTime } from '../lib/dates';
+import { isCloudStale } from '../lib/cloudStatus';
 import { Banner, Btn } from './components';
 import { space, useTheme } from './theme';
 
@@ -34,19 +33,6 @@ export function CloudQr(props: { code: string; onClose: () => void }) {
   );
 }
 
-/** Plain-Turkish lines under the Bulut row and on the Bulut screen. Empty when cloud is off. */
-export function cloudStatusLines(s: CloudStatus, now = Date.now()): string[] {
-  if (s.state === 'off') return [];
-  const lines: string[] = [];
-  if (s.message) lines.push(s.message);
-  if (s.state === 'removed') lines.push('Bu telefon buluttan çıkarıldı');
-  else if (s.state === 'offline') lines.push('İnternet yok, bağlanınca gönderilecek');
-  else if (s.pending > 0) lines.push(`Gönderilmeyi bekleyen ${s.pending} kayıt`);
-  else if (s.lastSyncAt !== null) lines.push(`Buluta kaydedildi · ${relativeTime(s.lastSyncAt, now)}`);
-  if (s.oversize > 0) lines.push(`${s.oversize} elle fiş buluta sığmadı, bu telefonda duruyor`);
-  return lines;
-}
-
 /** Turkish text for a failed cloud action. */
 export function cloudErrorText(e: unknown): string {
   const code = e instanceof CloudError ? e.code : '';
@@ -64,7 +50,7 @@ export function CloudStaleBanner() {
     const t = setInterval(() => setNow(Date.now()), 60_000);
     return () => clearInterval(t);
   }, []);
-  if (status.state === 'off' || status.lastSyncAt === null || now - status.lastSyncAt <= 86_400_000) return null;
+  if (!isCloudStale(status, now)) return null;
   return (
     <Banner
       icon="cloud-alert-outline"

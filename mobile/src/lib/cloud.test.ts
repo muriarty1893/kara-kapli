@@ -307,13 +307,13 @@ describe('cloud', () => {
     expect(w.deps.signIn).toHaveBeenCalled();
     expect(w.api.createShop).toHaveBeenCalledWith('google-id-token', 'Test Telefon');
     expect(w.secret.get(CLOUD_TOKEN_KEY)).toBe('tok-new');
-    expect(JSON.parse(w.meta.get('cloud')!)).toMatchObject({ shopId: 'shop1', deviceId: 'dev1' });
+    expect(JSON.parse(w.meta.get('cloud')!)).toMatchObject({ shopId: 'shop1', deviceId: 'dev1', enrolledAt: Date.now() });
     expect(w.isTracking()).toBe(true);
     expect(w.deps.db.markAllDirty).toHaveBeenCalled();
     expect(w.port.state.settings?.sharedUpdatedAt).toBe(Date.now());
     expect(w.pushed.map((r) => `${r.store}/${r.id}`).sort()).toEqual(['entries/e1', 'entries/e2', 'shop/settings']);
     expect(w.deps.store.reload).toHaveBeenCalled();
-    expect(cloud.getStatus()).toMatchObject({ state: 'idle', pending: 0, oversize: 0, message: null, lastSyncAt: Date.now() });
+    expect(cloud.getStatus()).toMatchObject({ state: 'idle', pending: 0, oversize: 0, message: null, lastSyncAt: Date.now(), enrolledAt: Date.now() });
   });
 
   it('a cancelled Google sign-in changes nothing', async () => {

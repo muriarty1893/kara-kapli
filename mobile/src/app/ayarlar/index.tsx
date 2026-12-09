@@ -13,7 +13,7 @@ import { exportAllToExcel, exportProductsToExcel, importFromExcel, shareTemplate
 import { restoreFromPicker } from '../../ui/restore';
 import { installUpdate, refreshUpdate, useAvailableUpdate } from '../../ui/UpdateBanner';
 import { currentBuild, currentVersion } from '../../lib/update';
-import { cloudStatusLines } from '../../ui/CloudQr';
+import { cloudStatusLines } from '../../lib/cloudStatus';
 import { Screen } from '../../ui/shell';
 import { space, useTheme } from '../../ui/theme';
 

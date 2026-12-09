@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
 import { Linking, Text, View } from 'react-native';
 import {
   cloudAvailable,
@@ -16,7 +17,8 @@ import {
 import { relativeTime } from '../../lib/dates';
 import { getState } from '../../lib/store';
 import { BarcodeScanner, type ScanOutcome } from '../../ui/BarcodeScanner';
-import { CloudQr, cloudErrorText, cloudStatusLines } from '../../ui/CloudQr';
+import { cloudStatusLines } from '../../lib/cloudStatus';
+import { CloudQr, cloudErrorText } from '../../ui/CloudQr';
 import { Btn, Disc, List, Plate, Row, Section, TopBar } from '../../ui/components';
 import { confirmDialog, toast } from '../../ui/feedback';
 import { Screen } from '../../ui/shell';
@@ -43,6 +45,7 @@ export default function CloudScreen() {
   const removed = status.state === 'removed';
 
   const [reload, setReload] = useState(0);
+  useFocusEffect(useCallback(() => setReload((n) => n + 1), []));
   useEffect(() => {
     if (!on || removed) return;
     let live = true;
@@ -199,7 +202,10 @@ export default function CloudScreen() {
           </Section>
         </>
       )}
-      {qr && <CloudQr code={qr} onClose={() => setQr(null)} />}
+      {qr && <CloudQr code={qr} onClose={() => {
+            setQr(null);
+            setReload((n) => n + 1);
+          }} />}
       {scanning && <BarcodeScanner qr title="Dükkân kodunu okutun" once onClose={() => setScanning(false)} onScan={onScan} />}
     </Screen>
   );

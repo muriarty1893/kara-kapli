@@ -16,13 +16,15 @@ export type CloudStatus = {
   pending: number;
   oversize: number;
   message: string | null;
+  /** When this phone joined the cloud; null while off. */
+  enrolledAt: number | null;
 };
 
 /** Secure-store key of the device token (kept out of SQLite, so out of Android's Google backup). */
 export const CLOUD_TOKEN_KEY = 'cloudDeviceToken';
 
 export const MSG_REMOVED = 'Bu telefon buluttan çıkarıldı';
-export const MSG_OFFLINE = 'İnternet yok, sonra gönderilecek';
+export const MSG_OFFLINE = 'İnternet yok, bağlanınca gönderilecek';
 export const MSG_UPDATE = 'Uygulamayı güncelleyin';
 export const MSG_BROKEN = 'Bulut şu an çalışmıyor, sonra tekrar denenecek';
 export const MSG_ALREADY_ON = 'Bu telefon zaten bulutta';
@@ -38,13 +40,14 @@ const LEAVE_WAIT_MS = 5_000;
 const BOOK_STORES = ['entries', 'parties', 'cheques', 'products', 'accounts', 'stockCounts', 'handwritten'] as const;
 const LEDGER_STORES = ['entries', 'parties', 'cheques', 'categories', 'products', 'accounts', 'stockCounts', 'handwritten'] as const;
 
-const OFF: CloudStatus = { state: 'off', lastSyncAt: null, pending: 0, oversize: 0, message: null };
+const OFF: CloudStatus = { state: 'off', lastSyncAt: null, pending: 0, oversize: 0, message: null, enrolledAt: null };
 
 /** meta.cloud. The pull cursor lives in its own meta key ('cursor'), owned by db.syncPort(). */
 interface CloudMeta {
   shopId: string;
   deviceId: string;
   lastSyncAt?: number | null;
+  enrolledAt?: number | null;
 }
 
 export interface CloudDb {
@@ -245,9 +248,10 @@ export function makeCloud(deps: CloudDeps) {
     failures = 0;
     await deps.secure.set(CLOUD_TOKEN_KEY, e.token);
     await db.setMeta('cursor', null);
-    await db.setMeta('cloud', JSON.stringify({ shopId: e.shopId, deviceId: e.deviceId, lastSyncAt: null } satisfies CloudMeta));
+    const enrolledAt = now();
+    await db.setMeta('cloud', JSON.stringify({ shopId: e.shopId, deviceId: e.deviceId, lastSyncAt: null, enrolledAt } satisfies CloudMeta));
     db.setTracking(true, requestSync);
-    setStatus({ ...OFF, state: 'idle' });
+    setStatus({ ...OFF, state: 'idle', enrolledAt });
   }
 
   function hasRealBooks(d: LedgerData): boolean {
@@ -340,7 +344,7 @@ export function makeCloud(deps: CloudDeps) {
       if (stopped || !m) return;
       // A missing token (say, the db came back from a phone backup) surfaces as 401 and leaves cleanly.
       db.setTracking(true, requestSync);
-      setStatus({ ...OFF, state: 'idle', lastSyncAt: m.lastSyncAt ?? null });
+      setStatus({ ...OFF, state: 'idle', lastSyncAt: m.lastSyncAt ?? null, enrolledAt: m.enrolledAt ?? null });
       await runSync();
     })().catch(() => undefined);
     return () => {
