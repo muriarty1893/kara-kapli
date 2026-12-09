@@ -18,6 +18,16 @@ const MAX_RECORD_BYTES = 1_000_000;
 const MAX_RECORDS = 200;
 const PAGE = 200;
 const CLOCK_SLACK_MS = 300_000;
+const SHOP_QUOTA_BYTES = 50_000_000;
+
+// Bytes this push adds to the shop: for every row that will be accepted (new, or strictly newer than the stored
+// one), its data size minus the size of the row it replaces. ?1 = shop id, ?3 = the accepted rows as JSON.
+// Must be evaluated before the upsert runs. Two copies of one id in a push both count (an upper bound).
+const DELTA_SQL = `coalesce((
+  SELECT sum(length(CAST(j.value->>'data' AS BLOB)) - coalesce(length(CAST(r.data AS BLOB)), 0))
+    FROM json_each(?3) AS j
+    LEFT JOIN records r ON r.shop_id = ?1 AND r.store = j.value->>'store' AND r.id = j.value->>'id'
+   WHERE r.id IS NULL OR j.value->>'updatedAt' > r.updated_at), 0)`;
 
 const utf8 = new TextEncoder();
 
@@ -59,11 +69,22 @@ export const push: Handler = async (req, env, deps) => {
     else ok.push({ store: r.store, id: r.id, data: r.data, updatedAt: Math.min(r.updatedAt, maxTime), deleted: r.deleted ? 1 : 0 });
   }
   if (ok.length === 0) return json({ accepted: 0, rejected });
+  const okJson = JSON.stringify(ok);
 
-  // One batch of two statements (one transaction): reserve seq numbers, then upsert every row from one JSON
-  // parameter. A row only replaces the stored one when its updated_at is strictly newer.
+  // Quota: refuse a push that would grow the shop past SHOP_QUOTA_BYTES. Shrinking pushes always pass.
+  const q = await env.DB.prepare(`SELECT bytes, ${DELTA_SQL} AS delta FROM shops WHERE id = ?1`)
+    .bind(ctx.shopId, ok.length, okJson)
+    .first<{ bytes: number; delta: number }>();
+  if (q && q.delta > 0 && q.bytes + q.delta > SHOP_QUOTA_BYTES) return fail(413, 'quota');
+
+  // One batch of two statements (one transaction): reserve seq numbers and count the bytes, then upsert every
+  // row from one JSON parameter. A row only replaces the stored one when its updated_at is strictly newer.
   const results = await env.DB.batch([
-    env.DB.prepare('UPDATE shops SET seq = seq + ?2 WHERE id = ?1').bind(ctx.shopId, ok.length),
+    env.DB.prepare(`UPDATE shops SET seq = seq + ?2, bytes = bytes + ${DELTA_SQL} WHERE id = ?1`).bind(
+      ctx.shopId,
+      ok.length,
+      okJson,
+    ),
     env.DB
       .prepare(
         `INSERT INTO records (shop_id, store, id, data, updated_at, deleted, seq)
@@ -74,7 +95,7 @@ export const push: Handler = async (req, env, deps) => {
            data = excluded.data, updated_at = excluded.updated_at, deleted = excluded.deleted, seq = excluded.seq
          WHERE excluded.updated_at > records.updated_at`,
       )
-      .bind(ctx.shopId, ok.length, JSON.stringify(ok)),
+      .bind(ctx.shopId, ok.length, okJson),
   ]);
   return json({ accepted: results[1]!.meta.changes, rejected });
 };

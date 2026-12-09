@@ -1,7 +1,9 @@
 CREATE TABLE shops (
   id TEXT PRIMARY KEY,
   created_at INTEGER NOT NULL,
-  seq INTEGER NOT NULL DEFAULT 0
+  seq INTEGER NOT NULL DEFAULT 0,
+  -- UTF-8 bytes of record data stored for this shop; push refuses past the quota.
+  bytes INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE members (
@@ -41,7 +43,7 @@ CREATE TABLE records (
   deleted INTEGER NOT NULL DEFAULT 0,
   seq INTEGER NOT NULL,
   PRIMARY KEY (shop_id, store, id)
-);
+) WITHOUT ROWID; -- no separate primary-key index: fewer D1 rows written per record
 CREATE INDEX records_pull ON records(shop_id, seq);
 
 CREATE TABLE join_attempts (

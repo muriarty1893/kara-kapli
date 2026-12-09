@@ -177,3 +177,40 @@ describe('sync', () => {
     expect((await push('tokA', [])).body).toEqual({ accepted: 0, rejected: [] });
   });
 });
+
+describe('storage quota', () => {
+  const bytes = async (shop: string) =>
+    (await env.DB.prepare('SELECT bytes FROM shops WHERE id = ?').bind(shop).first<{ bytes: number }>())!.bytes;
+
+  it('tracks stored bytes: new rows add, replacements swap, refused rows do not count', async () => {
+    await push('tokA', [rec('1', { data: 'aaaa', updatedAt: 100 }), rec('2', { data: 'çç', updatedAt: 100 })]);
+    expect(await bytes('A')).toBe(4 + 4); // 'ç' is two UTF-8 bytes
+    await push('tokA', [rec('1', { data: 'aaaaaaaaaa', updatedAt: 200 })]);
+    expect(await bytes('A')).toBe(10 + 4);
+    await push('tokA', [rec('1', { data: 'x'.repeat(50), updatedAt: 150 })]); // older: refused
+    expect(await bytes('A')).toBe(14);
+    expect(await bytes('B')).toBe(0);
+  });
+
+  it('push past 50,000,000 bytes is refused with 413 quota and stores nothing', async () => {
+    await env.DB.prepare('UPDATE shops SET bytes = ? WHERE id = ?').bind(50_000_000 - 10, 'A').run();
+    const r = await call('POST', '/v1/sync/push', 'tokA', { records: [rec('1', { data: 'x'.repeat(11) })] });
+    expect(r.status).toBe(413);
+    expect(await r.json()).toEqual({ error: 'quota' });
+    expect((await pull('tokA')).records).toHaveLength(0);
+    expect(await bytes('A')).toBe(50_000_000 - 10);
+    // exactly at the limit is still fine
+    const ok = await push('tokA', [rec('1', { data: 'x'.repeat(10) })]);
+    expect(ok.status).toBe(200);
+    expect(ok.body.accepted).toBe(1);
+    expect(await bytes('A')).toBe(50_000_000);
+  });
+
+  it('a shop at its quota can still shrink a record', async () => {
+    await push('tokA', [rec('1', { data: 'x'.repeat(100), updatedAt: 100 })]);
+    await env.DB.prepare('UPDATE shops SET bytes = ? WHERE id = ?').bind(50_000_000, 'A').run();
+    const r = await push('tokA', [rec('1', { data: 'x', updatedAt: 200, deleted: true })]);
+    expect(r.status).toBe(200);
+    expect(await bytes('A')).toBe(50_000_000 - 99);
+  });
+});

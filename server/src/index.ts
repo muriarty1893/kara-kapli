@@ -1,7 +1,7 @@
 import { createRemoteJWKSet, type JWTVerifyGetKey } from 'jose';
 import { fail } from './http';
 import { pull, push } from './sync';
-import { createInvite, createShop, deleteShop, joinShop, listDevices, removeDevice } from './shops';
+import { createInvite, createShop, deleteShop, joinShop, listDevices, recoverShop, removeDevice } from './shops';
 
 export interface Env {
   DB: D1Database;
@@ -26,6 +26,7 @@ export const routes: Record<string, Handler> = {
   'POST /v1/shops': createShop,
   'POST /v1/invites': createInvite,
   'POST /v1/join': joinShop,
+  'POST /v1/recover': recoverShop,
   'GET /v1/devices': listDevices,
   'DELETE /v1/devices/:id': removeDevice,
   'DELETE /v1/shop': deleteShop,
@@ -58,11 +59,14 @@ export function makeHandler(deps: Deps): (req: Request, env: Env) => Promise<Res
   return async (req, env) => {
     const build = Number(req.headers.get('X-App-Build') ?? 0) || 0;
     if (build < Number(env.MIN_APP_BUILD)) return fail(426, 'update_required');
-    const route = matchRoute(req.method, new URL(req.url).pathname);
+    const path = new URL(req.url).pathname;
+    const route = matchRoute(req.method, path);
     if (!route) return fail(404, 'not_found');
     try {
       return await route.handler(req, env, deps, route.params);
-    } catch {
+    } catch (err) {
+      // Method, path and the error only: never the body or the Authorization header.
+      console.error(`${req.method} ${path} failed:`, err);
       return fail(500, 'server_error');
     }
   };

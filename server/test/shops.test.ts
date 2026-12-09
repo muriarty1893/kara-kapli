@@ -1,5 +1,5 @@
 import { env } from 'cloudflare:workers';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeHandler, type Deps } from '../src/index';
 import { googleToken, TEST_NOW, testDeps } from './helpers';
 
@@ -191,6 +191,83 @@ describe('delete shop', () => {
   });
 });
 
+const recover = async (sub: string, body: Record<string, unknown> = { label: 'Yeni tel' }) =>
+  call('POST', '/v1/recover', await googleToken({ sub, name: `N-${sub}`, email: `${sub}@x.y` }), body);
+
+describe('recover', () => {
+  it('no membership is 404', async () => {
+    await createShop('g1');
+    const r = await recover('g9');
+    expect(r.status).toBe(404);
+    expect(await r.json()).toEqual({ error: 'not_found' });
+  });
+
+  it('one shop: a member gets a new working device', async () => {
+    const a = await createShop('g1');
+    const r = await recover('g1');
+    expect(r.status).toBe(201);
+    const b = (await r.json()) as Created;
+    expect(b.shopId).toBe(a.shopId);
+    expect(b.deviceId).not.toBe(a.deviceId);
+    const { devices: list } = await devices(b.token);
+    expect(list).toHaveLength(2);
+    expect(list.find((d) => d.self)).toMatchObject({ id: b.deviceId, label: 'Yeni tel', name: 'N-g1' });
+  });
+
+  it('works after every device of the shop was removed', async () => {
+    const a = await createShop('g1');
+    expect((await call('DELETE', `/v1/devices/${a.deviceId}`, a.token)).status).toBe(204);
+    const r = await recover('g1');
+    expect(r.status).toBe(201);
+    const b = (await r.json()) as Created;
+    expect(b.shopId).toBe(a.shopId);
+    expect((await devices(b.token)).devices).toHaveLength(1);
+  });
+
+  it('a member of shop A cannot recover into shop B', async () => {
+    await createShop('g1');
+    const b = await createShop('g2');
+    const r = await recover('g1', { label: 'x', shopId: b.shopId });
+    expect(r.status).toBe(404);
+    expect(await r.json()).toEqual({ error: 'not_found' });
+    expect((await devices(b.token)).devices).toHaveLength(1);
+  });
+
+  it('a deleted shop cannot be recovered', async () => {
+    const a = await createShop('g1');
+    expect((await call('DELETE', '/v1/shop', a.token)).status).toBe(204);
+    expect((await recover('g1')).status).toBe(404);
+    expect((await recover('g1', { label: 'x', shopId: a.shopId })).status).toBe(404);
+  });
+
+  it('two shops: 409 with the list, then success with shopId', async () => {
+    const a = await createShop('g1');
+    const later: Deps = { ...testDeps, now: () => TEST_NOW + 5_000 };
+    const other = await createShop('g2');
+    const r2 = await join('g1', await invite(other.token), 'Tel 2', later);
+    expect(r2.status).toBe(201);
+    const r = await recover('g1');
+    expect(r.status).toBe(409);
+    const body = (await r.json()) as { error: string; shops: { id: string; createdAt: number; devices: number }[] };
+    expect(body.error).toBe('choose_shop');
+    expect(body.shops.map((s) => s.id).sort()).toEqual([a.shopId, other.shopId].sort());
+    expect(body.shops.find((s) => s.id === other.shopId)).toEqual({ id: other.shopId, createdAt: TEST_NOW, devices: 2 });
+    expect(body.shops.find((s) => s.id === a.shopId)).toEqual({ id: a.shopId, createdAt: TEST_NOW, devices: 1 });
+    const ok = await recover('g1', { label: 'x', shopId: a.shopId });
+    expect(ok.status).toBe(201);
+    const got = (await ok.json()) as Created;
+    expect(got.shopId).toBe(a.shopId);
+    expect((await devices(got.token)).devices).toHaveLength(2);
+  });
+
+  it('bad Google token is 401, missing label is 400', async () => {
+    await createShop('g1');
+    expect((await call('POST', '/v1/recover', 'garbage', { label: 'x' })).status).toBe(401);
+    expect((await recover('g1', {})).status).toBe(400);
+    expect((await recover('g1', { label: 'x', shopId: 5 })).status).toBe(400);
+  });
+});
+
 describe('router', () => {
   it('a throwing handler gives JSON 500', async () => {
     const bad = { ...e, DB: undefined as unknown as D1Database };
@@ -200,5 +277,22 @@ describe('router', () => {
     );
     expect(r.status).toBe(500);
     expect(await r.json()).toEqual({ error: 'server_error' });
+  });
+
+  it('a throwing handler is logged without the token', async () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const bad = { ...e, DB: undefined as unknown as D1Database };
+      await makeHandler(testDeps)(
+        new Request('https://x/v1/devices', { headers: { Authorization: 'Bearer secret-tok', 'X-App-Build': '1' } }),
+        bad,
+      );
+      expect(spy).toHaveBeenCalled();
+      const logged = spy.mock.calls.flat().map((x) => String(x instanceof Error ? x.stack ?? x.message : x)).join(' ');
+      expect(logged).toContain('GET /v1/devices');
+      expect(logged).not.toContain('secret-tok');
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

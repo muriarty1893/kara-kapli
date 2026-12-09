@@ -48,6 +48,14 @@ step up is Workers Paid at $5/month.
 The server is written to stay inside these limits: pulls read through an index, so rows read is
 about rows returned; pushes write only changed records; pages stay under 50 queries.
 
+D1 counts index rows as rows written: one record write costs about 3 rows (the `records` row, the
+`records_pull` index entry, and the shop's seq/bytes update shared across the batch). `records` is
+`WITHOUT ROWID` so its primary key is not a second index. A big shop's first upload is a one-time
+cost: about 30k rows written for 10k records (a third of the daily 100k), and "Buluttaki verileri
+sil" costs about the same again. Each shop has a 50 MB storage quota (`shops.bytes`, UTF-8 bytes of
+stored record data); a push past it gets 413 `quota`, and the phone shows "Bulut dolu. Lütfen bize
+yazın." and retries with the usual backoff.
+
 ## Architecture
 
 ```
@@ -58,7 +66,7 @@ phone (SQLite, offline-first)
         ▼
 Cloudflare Worker  (server/)
   └─ auth: Google ID token → member; device token → (device, shop)
-  └─ routes: /v1/shops, /v1/invites, /v1/join, /v1/sync/push, /v1/sync/pull, /v1/devices, /v1/shop (DELETE)
+  └─ routes: /v1/shops, /v1/invites, /v1/join, /v1/recover, /v1/sync/push, /v1/sync/pull, /v1/devices, /v1/shop (DELETE)
         ▼
 D1 (SQLite), location hint: EU
 ```
@@ -110,6 +118,13 @@ CREATE INDEX records_pull ON records(shop_id, seq);
 5. **Phones list** (`GET/DELETE /v1/devices`): every phone sees all phones of the shop (Google
    name, phone label, last seen) and can remove any of them, for example a lost phone. A
    removed token gets 401, and that phone drops back to local-only, keeping its local copy.
+6. **Recover** (`POST /v1/recover`, with the Google token, body `{label, shopId?}`): a Google
+   account that is already a member of a shop gets a new device in it without an invite. This is
+   the way back after a lost phone, a forgotten PIN, leaving from the last phone, or a lost token.
+   No membership (or a deleted shop): 404 `not_found`. Several shops and no `shopId`: 409
+   `{error: 'choose_shop', shops: [{id, createdAt, devices}]}`; the phone picks the newest one.
+   On the phone: Ayarlar → Bulut yedek → "Defterimi geri getir"; it runs the same steps as join
+   (backup of real books first, replace, pull).
 
 ## Sync protocol
 

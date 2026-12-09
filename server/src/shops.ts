@@ -147,3 +147,31 @@ export const deleteShop: Handler = async (req, env, deps) => {
   await env.DB.prepare('DELETE FROM shops WHERE id = ?').bind(ctx.shopId).run();
   return new Response(null, { status: 204 });
 };
+
+// A Google account that is a member of a shop gets a new device in it without an invite: the way back after a
+// lost phone, "Unuttum", leaving from the last phone or a lost token. Several shops and no shopId: 409 with the list.
+export const recoverShop: Handler = async (req, env, deps) => {
+  const user = await googleUser(req, env, deps.jwks);
+  if (!user) return fail(401, 'unauthorized');
+  const body = await readBody(req);
+  const label = cleanLabel(body?.label);
+  const wanted = body?.shopId ?? null;
+  if (label === null || (wanted !== null && typeof wanted !== 'string')) return fail(400, 'bad_request');
+
+  const { results } = await env.DB.prepare(
+    `SELECT s.id, s.created_at AS createdAt,
+            (SELECT count(*) FROM devices d WHERE d.shop_id = s.id AND d.revoked_at IS NULL) AS devices
+       FROM members m JOIN shops s ON s.id = m.shop_id
+      WHERE m.google_sub = ?
+      ORDER BY s.created_at DESC, s.id`,
+  )
+    .bind(user.sub)
+    .all<{ id: string; createdAt: number; devices: number }>();
+  if (wanted === null && results.length > 1) return json({ error: 'choose_shop', shops: results }, 409);
+  const shop = wanted === null ? results[0] : results.find((r) => r.id === wanted);
+  if (!shop) return fail(404, 'not_found');
+
+  const dev = addDevice(env, shop.id, user, label, deps.now());
+  await (await dev.stmt).run();
+  return json({ shopId: shop.id, deviceId: dev.deviceId, token: dev.token }, 201);
+};
