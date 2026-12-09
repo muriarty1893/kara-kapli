@@ -57,21 +57,22 @@ on screen within about a second, so a second channel doubles the work for little
   `expo-notifications` plugin. `google-services.json` is committed: it holds no secret.
 - **`src/lib/push.ts`** (the only file that imports expo-notifications):
   - At module scope: `TaskManager.defineTask(SYNC_TASK, ...)`, which, if cloud is on, runs
-    `cloud.syncNow()` with a 25-second limit. The module is imported first from the root layout so
+    `initOnce()` then `cloud.syncFromPing()` with a 25-second limit. The module is imported first from the root layout so
     the task exists when headless JS starts.
   - `registerPush()`: creates a silent channel (`importance: MIN`, which Android 13+ needs before a
     token can be fetched), calls `registerTaskAsync(SYNC_TASK)`, gets the token with
     `getDevicePushTokenAsync()` and sends it to `PUT /v1/devices/me/push`. It runs after create,
     join and recover, and on every app start while cloud is on. `addPushTokenListener` resends a
     new token. Any failure is swallowed: the phone keeps polling.
-  - A foreground listener (`addNotificationReceivedListener`) calls `cloud.syncNow()` when
+  - A foreground listener (`addNotificationReceivedListener`) calls `cloud.syncFromPing()` when
     `data.t === 'sync'`.
-  - Leaving the cloud calls `unregisterTaskAsync` and sends `{token: null}` before the device token
-    is dropped (best effort).
-- **`cloudCore.ts`:** a new `syncNow()` runs a sync now, or marks `again` if one is running, and
-  returns a promise that settles when that run ends. It ignores the backoff, since a ping means
-  the server is reachable. The headless task can run with the app closed: `syncNow()` loads the
-  db and the cloud meta itself if the store has not started.
+  - Leaving needs nothing extra: the server never pings a revoked device, and a ping that reaches a
+    phone with cloud off finds no `meta.cloud` and does nothing.
+- **`cloudCore.ts`:** a new `syncFromPing()` runs a sync now (the existing `runSync` already
+  ignores the backoff), or waits for the running one. If tracking is not on yet (headless start,
+  app closed), it reads `meta.cloud`, turns tracking on and then syncs; with no meta it does nothing.
+- **`store.ts`:** `initOnce()` memoizes `init()`, so the root layout and a headless task that start
+  together load the db once.
 - No notification permission prompt: the app never shows a notification. If a device does not
   deliver data messages without the permission, it falls back to polling. The device test checks this.
 
@@ -96,8 +97,9 @@ Cloud Messaging üzerinden içeriksiz bir uyandırma sinyali gönderilir."
   with accepted records pings the other phones only, never the sender or revoked phones, with a
   data-only body; push with nothing accepted sends nothing; `UNREGISTERED` clears the token;
   the access token is cached across pushes; no secret means no FCM call.
-- Phone (vitest): `syncNow()` runs at once, ignores the backoff, joins a running sync instead of
-  starting a second one, and does nothing when cloud is off.
+- Phone (vitest): `syncFromPing()` syncs at once even during a backoff, waits for a running sync
+  instead of starting a second one, starts tracking from meta when it was off, and does nothing
+  without meta.
 - Device: two phones on one shop. A sale on A shows up on B (1) with B's app open, (2) in the
   background, (3) swiped away, each within about 10 seconds. Then the same with B offline: B
   catches up when it is back online or opened.
