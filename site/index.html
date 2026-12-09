@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Hesap Defteri: dükkânın defteri telefonda</title>
-<meta name="description" content="Veresiye, satış, tahsilat, elle fiş ve hesap ekstresi. Esnaf için ücretsiz Android uygulaması. Hesap açmak yok, bilgileriniz telefonunuzda kalır.">
+<meta name="description" content="Veresiye, satış, tahsilat, elle fiş ve hesap ekstresi. Esnaf için ücretsiz Android uygulaması. Hesap açmak gerekmez, bilgileriniz telefonunuzda kalır; isteğe bağlı Bulut yedeği açarsanız internette de saklanır.">
 <meta name="theme-color" content="#1d3c8f">
 <meta property="og:type" content="website">
 <meta property="og:locale" content="tr_TR">
 <meta property="og:title" content="Hesap Defteri: dükkânın defteri telefonda">
-<meta property="og:description" content="Veresiye, satış, tahsilat ve elle fiş. Ücretsiz Android uygulaması; bilgileriniz telefonunuzda kalır.">
+<meta property="og:description" content="Veresiye, satış, tahsilat ve elle fiş. Ücretsiz Android uygulaması; bilgileriniz telefonunuzda kalır, Bulut yedeği açarsanız internette de saklanır.">
 <meta property="og:url" content="https://hesap-defteri-zeta.vercel.app/">
 <meta property="og:image" content="https://hesap-defteri-zeta.vercel.app/img/og.png">
 <meta property="og:image:width" content="1200">
@@ -91,8 +91,8 @@
         <ul class="ticks" aria-label="Kısaca">
           <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>Ücretsiz, reklamsız</li>
           <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>İnternetsiz çalışır</li>
-          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>Hesap açmak yok</li>
-          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>Bilgiler telefonda kalır</li>
+          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>Hesap açmak gerekmez</li>
+          <li><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>Bilgiler telefonda kalır, Bulut yedek isteğe bağlı</li>
         </ul>
       </div>
 
@@ -244,10 +244,11 @@
       <header class="head head-light">
         <span class="badge badge-light"><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg></span>
         <h2 id="gizlilik-baslik">Bilgileriniz telefonunuzda kalır.</h2>
+        <p class="trust-note">Bulut yedeği açarsanız internette de saklanır. <a href="/gizlilik">Ayrıntılar</a></p>
       </header>
       <ul class="facts">
-        <li><svg class="ic" aria-hidden="true"><use href="#i-user-x"/></svg><p><strong>Hesap açmak yok.</strong> E-posta, şifre, üyelik istemez.</p></li>
-        <li><svg class="ic" aria-hidden="true"><use href="#i-wifi-off"/></svg><p><strong>İnternet gerekmez.</strong> Uygulama internete yalnızca yeni sürüm var mı diye bakmak için bağlanır.</p></li>
+        <li><svg class="ic" aria-hidden="true"><use href="#i-user-x"/></svg><p><strong>Hesap açmak zorunlu değil.</strong> E-posta, şifre, üyelik istemez. Yalnızca isteğe bağlı Bulut yedek için Google ile giriş yapılır.</p></li>
+        <li><svg class="ic" aria-hidden="true"><use href="#i-wifi-off"/></svg><p><strong>İnternet gerekmez.</strong> Bulut yedek kapalıyken uygulama internete yalnızca yeni sürüm var mı diye bakmak için bağlanır. Bulut yedeği açarsanız kayıtlar internette de saklanır.</p></li>
         <li><svg class="ic" aria-hidden="true"><use href="#i-phone"/></svg><p><strong>Yedek sizde.</strong> Telefonun kendi Google yedeğine girer; isterseniz yedek dosyası da alırsınız.</p></li>
         <li><svg class="ic" aria-hidden="true"><use href="#i-code"/></svg><p><strong>Kaynak kodu açık.</strong> Ne yaptığı herkesin görebileceği yerde: <a href="https://github.com/muriarty1893/kara-kapli">GitHub</a>.</p></li>
       </ul>
@@ -278,11 +279,11 @@
         </details>
         <details>
           <summary>İnternet olmadan çalışır mı?<svg class="ic" aria-hidden="true"><use href="#i-down"/></svg></summary>
-          <p>Evet. Uygulama internete yalnızca yeni sürüm var mı diye bakmak için bağlanır.</p>
+          <p>Evet. Bulut yedek kapalıyken uygulama internete yalnızca yeni sürüm var mı diye bakmak için bağlanır. Bulut yedeği açarsanız eşitleme için internet gerekir; defter yine de internetsiz çalışır.</p>
         </details>
         <details>
           <summary>Telefonu değiştirirsem kayıtlarım ne olur?<svg class="ic" aria-hidden="true"><use href="#i-down"/></svg></summary>
-          <p>Kayıtlar telefonun kendi Google yedeğine girer. Ayrıca istediğiniz zaman yedek dosyası alıp yeni telefonda geri yükleyebilirsiniz.</p>
+          <p>Kayıtlar telefonun kendi Google yedeğine girer. Ayrıca istediğiniz zaman yedek dosyası alıp yeni telefonda geri yükleyebilirsiniz. İsteğe bağlı Bulut yedeği açtıysanız, yeni telefonu aynı dükkâna QR ile bağlamanız yeter.</p>
         </details>
         <details>
           <summary>Fiş fatura yerine geçer mi?<svg class="ic" aria-hidden="true"><use href="#i-down"/></svg></summary>
@@ -296,7 +297,7 @@
     <div class="wrap final-box">
       <img src="/img/icon-192.png" alt="" width="64" height="64">
       <h2 id="son-baslik">Defteri cebinize koyun.</h2>
-      <p>Ücretsiz. Hesap açmak yok. Bilgileriniz telefonunuzda kalır.</p>
+      <p>Ücretsiz. Hesap açmak gerekmez. Bilgileriniz telefonunuzda kalır; Bulut yedeği açarsanız internette de saklanır.</p>
       <a class="btn btn-download" data-download href="https://github.com/muriarty1893/kara-kapli/releases/latest/download/HesapDefteri.apk" download>
         <svg class="ic ic-lg" aria-hidden="true"><use href="#i-download"/></svg>
         <span class="btn-text">
@@ -311,7 +312,7 @@
 <footer class="foot">
   <div class="wrap foot-row">
     <p>Hesap Defteri · MIT lisanslı açık kaynak</p>
-    <p><a href="https://github.com/muriarty1893/kara-kapli/releases">Bütün sürümler</a> · <a href="https://github.com/muriarty1893/kara-kapli">Kaynak kodu</a></p>
+    <p><a href="/gizlilik">Gizlilik</a> · <a href="https://github.com/muriarty1893/kara-kapli/releases">Bütün sürümler</a> · <a href="https://github.com/muriarty1893/kara-kapli">Kaynak kodu</a></p>
   </div>
 </footer>
 

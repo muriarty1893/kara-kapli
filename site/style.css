@@ -324,3 +324,15 @@ strong { font-weight: 700; }
 @media (max-width: 759px) {
   body:has(.dock[data-shown]) .top .btn-small { visibility: hidden; }
 }
+
+/* Privacy page (gizlilik.html) */
+.doc { padding: var(--s5) 0 var(--s6); }
+.doc h1 { font-size: clamp(32px, 7vw, 44px); font-weight: 800; }
+.doc h2 { margin-top: var(--s4); font-size: 24px; font-weight: 800; }
+.doc p, .doc ul { margin-top: 10px; color: var(--ink-2); }
+.doc ul { padding-left: 22px; }
+.doc li { margin-top: 6px; }
+.doc .lead { font-size: 20px; color: var(--ink); }
+.doc .updated { margin-top: 8px; font-size: 15px; color: var(--ink-3); }
+.trust-note { margin-top: 10px; font-size: 18px; color: #e6ecfa; }
+.trust-note a { color: #fff; }

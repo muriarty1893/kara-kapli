@@ -236,7 +236,7 @@ export default function SettingsScreen() {
       </Section>
 
       <Text style={[type.bodySmall, { color: c.ink3, textAlign: 'center' }]}>
-        Hesap Defteri · Kayıtlar bu telefonda saklanır, internete gönderilmez. Yalnızca yeni sürüm olup olmadığına bakılır.
+        Hesap Defteri · Kayıtlar bu telefonda saklanır. Bulut yedek açıksa internette de saklanır; kapalıyken internete yalnızca yeni sürüm olup olmadığına bakılır.
       </Text>
     </Screen>
   );

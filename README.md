@@ -117,7 +117,9 @@ Most of the logic lives in `src/lib` as plain functions with no React Native imp
 
 ## Privacy
 
-There is no backend. Records, customers and settings stay on the device in SQLite. The app talks to the internet only to check `api.github.com` for a newer release. Backups leave the phone only when you send the file yourself, or through Android's own Google backup if you have it turned on.
+By default there is no backend: records, customers and settings stay on the device in SQLite, and the app talks to the internet only to check `api.github.com` for a newer release. Backups leave the phone only when you send the file yourself, or through Android's own Google backup if you have it turned on.
+
+There is one opt-in exception, "Bulut yedek" (cloud backup and sync across a shop's phones). It is off until the user turns it on, signs in with Google and joins or creates a shop. Then ledger records, shop info, the Google name and e-mail, and phone labels are stored by a small Cloudflare Worker + D1 backend (EU location hint) in `server/`. The PIN and per-phone preferences are never uploaded, and "Buluttaki verileri sil" deletes the shop's data from the cloud. See `site/gizlilik.html` (served at `/gizlilik`) for the user-facing privacy notice.
 
 ## Roadmap
 

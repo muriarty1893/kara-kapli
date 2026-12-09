@@ -8,7 +8,8 @@ import { Platform } from 'react-native';
  * "build-<versionCode>" with the APK attached (see scripts/release.sh). The app asks GitHub
  * for the latest release, and if its number is higher, downloads the APK and hands it to
  * Android's installer. Android always asks the user to confirm; nothing installs silently.
- * Only the version check talks to the internet; no ledger data ever leaves the phone.
+ * The version check itself sends no ledger data. Ledger data leaves the phone only when the
+ * user has turned on the optional "Bulut yedek" cloud sync (see src/lib/cloud.ts).
  */
 
 export const UPDATE_REPO = 'muriarty1893/kara-kapli';
