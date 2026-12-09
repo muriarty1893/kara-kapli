@@ -121,8 +121,9 @@ stays, so the result is deterministic. `updatedAt` more than 5 min in the future
 time, so a phone with a wrong clock cannot win every merge forever. Returns how many were
 accepted; rejected ones come back on the next pull.
 
-Limits: 1 MB per record (handwritten ink is the big one), 4 MB per request, known store names
-only.
+Limits: 1 MB per record (handwritten ink is the big one), 1.5 MB and 200 records per request
+(a D1 bound value is at most 2 MB, and the batch goes to D1 as one JSON value), known store
+names only. Join attempts are logged in `join_attempts(sub, at)` for the rate limit.
 
 ### Pull: `GET /v1/sync/pull?since=<seq>`
 
@@ -167,7 +168,7 @@ Settings → **Bulut yedek**:
   status line explains.
 - 401 (phone removed or shop deleted): stop syncing, keep local data, show "Bu telefon buluttan
   çıkarıldı".
-- Schema version: every request sends `X-App-Version`; the server can answer 426 to ask for an
+- Schema version: every request sends `X-App-Build` (the Android versionCode); the server can answer 426 to ask for an
   update, which shows the existing update banner.
 
 ## Privacy and KVKK
