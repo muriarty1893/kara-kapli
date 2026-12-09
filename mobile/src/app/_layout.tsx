@@ -10,7 +10,7 @@ import { bookPending } from '../lib/handwrittenReader';
 import { AppState, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { startCloud } from '../lib/cloud';
-import { getState, init, useStore } from '../lib/store';
+import { getState, initOnce, useStore } from '../lib/store';
 import { DialogHost, SnackHost } from '../ui/feedback';
 import { LockScreen } from '../ui/LockScreen';
 import { useTheme } from '../ui/theme';
@@ -42,7 +42,7 @@ export default function RootLayout() {
     // Cloud tracking starts only after init(): its one-off upgrades must not be sent as changes.
     let stopCloud: (() => void) | undefined;
     let gone = false;
-    void init().then(() => {
+    void initOnce().then(() => {
       if (!gone) stopCloud = startCloud();
     });
     return () => {

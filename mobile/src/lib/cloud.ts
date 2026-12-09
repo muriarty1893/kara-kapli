@@ -67,6 +67,12 @@ function deviceLabel(): string {
   return label || 'Telefon';
 }
 
+let enrolledHook: (() => void) | null = null;
+/** push.ts registers for wake-ups through this, so cloud.ts never imports expo-notifications. */
+export function setOnEnrolled(f: () => void) {
+  enrolledHook = f;
+}
+
 const cloud = makeCloud({
   api,
   signIn,
@@ -86,10 +92,13 @@ const cloud = makeCloud({
   db,
   store,
   appState: AppState,
+  onEnrolled: () => enrolledHook?.(),
 });
 
 export const getCloudStatus = cloud.getStatus;
 export const startCloud = cloud.startCloud;
+export const syncFromPing = cloud.syncFromPing;
+export const sendPushToken = cloud.sendPushToken;
 export const createShop = cloud.createShop;
 export const joinShop = cloud.joinShop;
 export const recoverShop = cloud.recoverShop;

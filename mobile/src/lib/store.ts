@@ -208,6 +208,17 @@ function loadedPatch(data: Awaited<ReturnType<typeof db.loadAll>>, categories: C
   };
 }
 
+let initing: Promise<void> | null = null;
+
+/** init() once: the root layout and a headless wake-up task may both start the app's data. */
+export function initOnce(): Promise<void> {
+  initing ??= init().catch((e: unknown) => {
+    initing = null;
+    throw e;
+  });
+  return initing;
+}
+
 export async function init() {
   const data = await db.loadAll();
   let cats = data.categories;

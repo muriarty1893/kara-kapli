@@ -102,6 +102,8 @@ export interface CloudDeps {
     addEventListener(type: 'change', cb: (state: string) => void): { remove(): void };
   };
   now?: () => number;
+  /** Called once a phone joins a shop (create, join, recover): it registers for wake-up pings. */
+  onEnrolled?: () => void;
 }
 
 export const isCancelled = (e: unknown) => e instanceof CloudError && e.code === 'cancelled';
@@ -293,6 +295,11 @@ export function makeCloud(deps: CloudDeps) {
     await db.setMeta('cloud', JSON.stringify({ shopId: e.shopId, deviceId: e.deviceId, lastSyncAt: null, enrolledAt } satisfies CloudMeta));
     db.setTracking(true, requestSync);
     setStatus({ ...OFF, state: 'idle', enrolledAt });
+    try {
+      deps.onEnrolled?.();
+    } catch {
+      // Wake-ups are a bonus: the phone still polls.
+    }
   }
 
   function hasRealBooks(d: LedgerData): boolean {
@@ -432,6 +439,44 @@ export function makeCloud(deps: CloudDeps) {
     };
   }
 
+  /**
+   * Another phone pushed: sync now, without waiting for the debounce or a backoff. With the app closed this runs
+   * in headless JS before startCloud(), so it starts tracking from meta itself. No meta (cloud off): nothing.
+   * Settles when the sync it ran, or the one already running, is done. Never rejects.
+   */
+  async function syncFromPing(): Promise<void> {
+    try {
+      if (!db.isTracking()) {
+        const m = await readMeta();
+        if (!m) return;
+        if (!db.isTracking()) {
+          // Headless (app closed): no 30 s timer afterwards; the app's own start resumes the loop.
+          foreground = deps.appState.currentState == null || deps.appState.currentState === 'active';
+          db.setTracking(true, requestSync);
+          setStatus({ ...OFF, state: 'idle', lastSyncAt: m.lastSyncAt ?? null, enrolledAt: m.enrolledAt ?? null });
+        }
+      }
+      if (running) {
+        again = true;
+        await inFlight;
+        return;
+      }
+      await runSync();
+    } catch {
+      // runSync never rejects; a failed meta read just waits for the next ping or poll.
+    }
+  }
+
+  /** Best effort: a phone the server cannot wake still polls. */
+  async function sendPushToken(token: string): Promise<void> {
+    try {
+      if (!db.isTracking() && !(await readMeta())) return;
+      await api.setPushToken(token);
+    } catch {
+      // offline or removed: the next app start sends it again
+    }
+  }
+
   return {
     getStatus: () => status,
     subscribe(l: () => void) {
@@ -442,6 +487,8 @@ export function makeCloud(deps: CloudDeps) {
     },
     requestSync,
     syncNow: runSync,
+    syncFromPing,
+    sendPushToken,
     startCloud,
     createShop,
     joinShop,

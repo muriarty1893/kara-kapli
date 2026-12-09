@@ -21,6 +21,19 @@ describe('cloudApi', () => {
     expect(seen!.init.method).toBe('POST');
   });
 
+  it('setPushToken PUTs the FCM token with the device token', async () => {
+    let seen: { url: string; init: RequestInit } | null = null;
+    const api = make(async (url, init) => {
+      seen = { url, init };
+      return new Response(null, { status: 204 });
+    });
+    await api.setPushToken('t');
+    expect(seen!.url).toBe('https://x.test/v1/devices/me/push');
+    expect(seen!.init.method).toBe('PUT');
+    expect((seen!.init.headers as Record<string, string>).Authorization).toBe('Bearer tok');
+    expect(JSON.parse(seen!.init.body as string)).toEqual({ token: 't' });
+  });
+
   it('pull puts since in the query', async () => {
     let url = '';
     const api = make(async (u) => {

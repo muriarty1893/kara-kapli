@@ -73,6 +73,7 @@ function world(o: { data?: Partial<LedgerData>; rows?: MemRow[]; enrolled?: bool
       return { accepted: recs.length, rejected: [] };
     }),
     pull: vi.fn(async (since: number) => ({ records: [] as (WireRecord & { seq: number })[], cursor: since, more: false })),
+    setPushToken: vi.fn(async (_t: string | null) => undefined),
   };
 
   const deps: CloudDeps = {
@@ -551,5 +552,88 @@ describe('cloud', () => {
     expect(w.isTracking()).toBe(false);
     expect(w.secret.get(CLOUD_TOKEN_KEY)).toBeUndefined();
     expect(w.port.state.rows.size).toBe(1);
+  });
+});
+
+describe('instant sync', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 11, 9, 10, 0, 0));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('a ping on a closed app starts tracking from meta and syncs', async () => {
+    const w = world({ enrolled: true });
+    const cloud = makeCloud(w.deps);
+    await cloud.syncFromPing();
+    expect(w.isTracking()).toBe(true);
+    expect(w.api.pull).toHaveBeenCalledTimes(1);
+    expect(cloud.getStatus().state).toBe('idle');
+  });
+
+  it('a ping on a phone that left the cloud does nothing', async () => {
+    const w = world();
+    const cloud = makeCloud(w.deps);
+    await cloud.syncFromPing();
+    expect(w.isTracking()).toBe(false);
+    expect(w.api.pull).not.toHaveBeenCalled();
+    expect(w.api.push).not.toHaveBeenCalled();
+  });
+
+  it('a ping syncs at once even during a backoff', async () => {
+    const w = world({ enrolled: true });
+    w.api.pull.mockRejectedValueOnce(new CloudError(0, 'offline'));
+    const cloud = makeCloud(w.deps);
+    cloud.startCloud();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(cloud.getStatus().state).toBe('offline');
+    await cloud.syncFromPing();
+    expect(w.api.pull).toHaveBeenCalledTimes(2);
+    expect(cloud.getStatus().state).toBe('idle');
+  });
+
+  it('a ping during a running sync waits for it and starts no second request meanwhile', async () => {
+    const w = world({ enrolled: true });
+    const cloud = makeCloud(w.deps);
+    cloud.startCloud();
+    await vi.advanceTimersByTimeAsync(0);
+    const gate = deferred<{ records: (WireRecord & { seq: number })[]; cursor: number; more: boolean }>();
+    w.api.pull.mockImplementationOnce(() => gate.promise);
+    w.fireAppState('active');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(w.api.pull).toHaveBeenCalledTimes(2);
+    let settled = false;
+    void cloud.syncFromPing().then(() => (settled = true));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(w.api.pull).toHaveBeenCalledTimes(2);
+    expect(settled).toBe(false);
+    gate.resolve({ records: [], cursor: 0, more: false });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(settled).toBe(true);
+  });
+
+  it('sendPushToken uploads only while cloud is on and never rejects', async () => {
+    const off = world();
+    await makeCloud(off.deps).sendPushToken('t');
+    expect(off.api.setPushToken).not.toHaveBeenCalled();
+
+    const w = world({ enrolled: true });
+    const cloud = makeCloud(w.deps);
+    cloud.startCloud();
+    await vi.advanceTimersByTimeAsync(0);
+    await cloud.sendPushToken('t');
+    expect(w.api.setPushToken).toHaveBeenCalledWith('t');
+    w.api.setPushToken.mockRejectedValueOnce(new CloudError(0, 'offline'));
+    await expect(cloud.sendPushToken('t2')).resolves.toBeUndefined();
+  });
+
+  it('enrolling calls onEnrolled once', async () => {
+    const w = world();
+    const onEnrolled = vi.fn();
+    const cloud = makeCloud({ ...w.deps, onEnrolled });
+    await cloud.createShop();
+    expect(onEnrolled).toHaveBeenCalledTimes(1);
   });
 });

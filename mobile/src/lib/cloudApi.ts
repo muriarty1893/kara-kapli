@@ -61,6 +61,8 @@ export interface CloudApi {
   deleteShop(): Promise<void>;
   push(recs: WireRecord[]): Promise<PushResult>;
   pull(since: number): Promise<PullResult>;
+  /** This phone's FCM token, so the server can wake it when another phone pushes. null forgets it. */
+  setPushToken(token: string | null): Promise<void>;
 }
 
 export function createCloudApi(o: {
@@ -134,5 +136,6 @@ export function createCloudApi(o: {
     deleteShop: () => device('DELETE', '/v1/shop'),
     push: (records) => device('POST', '/v1/sync/push', { records }),
     pull: (since) => device('GET', `/v1/sync/pull?since=${since}`),
+    setPushToken: (token) => device('PUT', '/v1/devices/me/push', { token }),
   };
 }
