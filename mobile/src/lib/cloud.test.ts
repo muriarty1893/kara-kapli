@@ -43,6 +43,15 @@ function world(o: { data?: Partial<LedgerData>; rows?: MemRow[]; enrolled?: bool
   const meta = new Map<string, string>();
   const secret = new Map<string, string>();
   let tracking = false;
+  // Like db.syncPort(): sync writes do nothing once tracking is off (checked inside the db lock there).
+  const mem = { markClean: port.markClean, applyRemote: port.applyRemote, setCursor: port.setCursor };
+  port.markClean = async (sent) => {
+    if (tracking) await mem.markClean(sent);
+  };
+  port.applyRemote = async (recs) => (tracking ? mem.applyRemote(recs) : 0);
+  port.setCursor = async (n) => {
+    if (tracking) await mem.setCursor(n);
+  };
   let onChange: (() => void) | undefined;
   let ledger: LedgerData = { ...EMPTY, ...o.data };
   const calls: string[] = [];
@@ -129,6 +138,8 @@ function world(o: { data?: Partial<LedgerData>; rows?: MemRow[]; enrolled?: bool
       wipeEverything: vi.fn(async () => {
         if (tracking) throw new Error('Önce buluttan ayrılın');
         calls.push('wipe');
+        port.state.rows.clear();
+        ledger = { ...EMPTY };
       }),
     },
     appState: {
@@ -395,5 +406,44 @@ describe('cloud', () => {
     await cloud.forgetPinAndWipe();
     expect(w.calls.filter((c) => c !== 'tracking:true')).toEqual(['tracking:false', 'removeDevice', 'removeToken', 'wipe']);
     expect(w.meta.get('cloud')).toBeUndefined();
+  });
+
+  it('forgot PIN waits for a running sync, which writes nothing after the wipe', async () => {
+    const w = world({ enrolled: true, rows: [row(entry('e1'))] });
+    const cloud = makeCloud(w.deps);
+    cloud.startCloud();
+    await vi.advanceTimersByTimeAsync(0);
+    const gate = deferred<{ records: (WireRecord & { seq: number })[]; cursor: number; more: boolean }>();
+    w.api.pull.mockImplementationOnce(() => gate.promise);
+    w.fireAppState('active'); // a pull is in flight on a slow network
+    await vi.advanceTimersByTimeAsync(0);
+    const done = cloud.forgetPinAndWipe();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(w.calls).not.toContain('wipe'); // still waiting for the sync
+    const r = entry('r1', { updatedAt: 5 });
+    gate.resolve({ records: [{ store: 'entries', id: 'r1', data: JSON.stringify(r), updatedAt: 5, deleted: false, seq: 9 }], cursor: 9, more: false });
+    await vi.advanceTimersByTimeAsync(0);
+    await done;
+    expect(w.calls).toContain('wipe');
+    expect(w.port.state.rows.size).toBe(0);
+    expect(w.port.state.cursor).toBe(0);
+    expect(w.isTracking()).toBe(false);
+  });
+
+  it('forgot PIN waits at most 5 s for a hung sync', async () => {
+    const w = world({ enrolled: true });
+    const cloud = makeCloud(w.deps);
+    cloud.startCloud();
+    await vi.advanceTimersByTimeAsync(0);
+    w.api.pull.mockImplementationOnce(() => new Promise(() => undefined));
+    w.fireAppState('active');
+    await vi.advanceTimersByTimeAsync(0);
+    const done = cloud.forgetPinAndWipe();
+    await vi.advanceTimersByTimeAsync(4_999);
+    expect(w.calls).not.toContain('wipe');
+    await vi.advanceTimersByTimeAsync(1);
+    await done;
+    expect(w.calls).toContain('wipe');
+    expect(w.isTracking()).toBe(false);
   });
 });

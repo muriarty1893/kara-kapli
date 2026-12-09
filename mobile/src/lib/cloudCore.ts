@@ -31,8 +31,8 @@ export const MSG_BACKUP_FAILED = 'Önceki defter yedeklenemedi, katılma durduru
 const PERIOD_MS = 30_000;
 const DEBOUNCE_MS = 3_000;
 const BACKOFF_MS = [30_000, 60_000, 120_000, 300_000];
-/** How long leaving waits for the server to forget this phone before going on without it. */
-const LEAVE_REMOVE_WAIT_MS = 5_000;
+/** How long leaving waits for a running sync and for the server to forget this phone (both at once) before going on. */
+const LEAVE_WAIT_MS = 5_000;
 
 /** Stores that count as "real books" when deciding whether joining needs a backup first. Categories alone do not. */
 const BOOK_STORES = ['entries', 'parties', 'cheques', 'products', 'accounts', 'stockCounts', 'handwritten'] as const;
@@ -101,6 +101,8 @@ export function makeCloud(deps: CloudDeps) {
   const listeners = new Set<() => void>();
   let timer: ReturnType<typeof setTimeout> | null = null;
   let running = false;
+  /** Settles when the running sync is done; leaving waits for it so none of its writes land after a wipe. */
+  let inFlight: Promise<void> | null = null;
   let again = false;
   let failures = 0;
   let foreground = true;
@@ -162,6 +164,8 @@ export function makeCloud(deps: CloudDeps) {
       return;
     }
     running = true;
+    let finish!: () => void;
+    inFlight = new Promise<void>((res) => (finish = res));
     again = false;
     clearTimer();
     const my = epoch;
@@ -183,7 +187,8 @@ export function makeCloud(deps: CloudDeps) {
         if (my !== epoch) return;
         if (e instanceof CloudError && e.status === 401) {
           // Phone removed or shop deleted: stop syncing, keep every local record.
-          await leave(false, 'removed').catch(() => setStatus({ ...OFF, state: 'removed', message: MSG_REMOVED }));
+          // Called from inside this run, so it must not wait for the run to finish.
+          await leave(false, 'removed', false).catch(() => setStatus({ ...OFF, state: 'removed', message: MSG_REMOVED }));
           return;
         }
         failures++;
@@ -195,6 +200,8 @@ export function makeCloud(deps: CloudDeps) {
       }
     } finally {
       running = false;
+      inFlight = null;
+      finish();
     }
     if (my !== epoch || !db.isTracking()) return;
     if (again && failures === 0) {
@@ -211,15 +218,20 @@ export function makeCloud(deps: CloudDeps) {
     if (t) clearTimeout(t);
   }
 
-  async function leave(tellServer: boolean, end: 'off' | 'removed') {
+  async function leave(tellServer: boolean, end: 'off' | 'removed', waitForSync = true) {
     epoch++;
     clearTimer();
     failures = 0;
     again = false;
+    const runningSync = waitForSync ? inFlight : null;
     const m = await readMeta();
+    // Tracking off first: db.syncPort() then ignores the running sync's remaining writes.
     db.setTracking(false);
+    const waits: Promise<unknown>[] = [];
+    if (runningSync) waits.push(runningSync);
     // Best effort: offline or already removed, the phone still leaves.
-    if (tellServer && m) await settleWithin(api.removeDevice(m.deviceId).catch(() => undefined), LEAVE_REMOVE_WAIT_MS);
+    if (tellServer && m) waits.push(api.removeDevice(m.deviceId).catch(() => undefined));
+    if (waits.length > 0) await settleWithin(Promise.all(waits), LEAVE_WAIT_MS);
     await deps.secure.remove(CLOUD_TOKEN_KEY);
     await db.setMeta('cloud', null);
     await db.setMeta('cursor', null);

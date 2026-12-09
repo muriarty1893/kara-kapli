@@ -193,55 +193,66 @@ export function syncPort(): SyncPort {
       }
       return out;
     },
+    // markClean, applyRemote and setCursor check tracking inside the lock: once cloud is left (or the phone
+    // is wiped), a sync still in flight writes nothing; a write already holding the lock finishes first.
     async markClean(sent) {
       const d = await db();
-      await lock(() => d.withTransactionAsync(async () => {
-        for (const w of sent) {
-          if (w.store === 'shop') {
-            if (w.id !== SHOP_RECORD_ID) continue;
-            const s = await readSettings(d);
-            if (s?.sharedUpdatedAt === w.updatedAt) await d.runAsync('DELETE FROM meta WHERE key = ?', 'shopDirty');
-            continue;
+      await lock(async () => {
+        if (!tracking) return;
+        await d.withTransactionAsync(async () => {
+          for (const w of sent) {
+            if (w.store === 'shop') {
+              if (w.id !== SHOP_RECORD_ID) continue;
+              const s = await readSettings(d);
+              if (s?.sharedUpdatedAt === w.updatedAt) await d.runAsync('DELETE FROM meta WHERE key = ?', 'shopDirty');
+              continue;
+            }
+            await d.runAsync('UPDATE records SET dirty = 0 WHERE store = ? AND id = ? AND updated_at = ?', w.store, w.id, w.updatedAt);
           }
-          await d.runAsync('UPDATE records SET dirty = 0 WHERE store = ? AND id = ? AND updated_at = ?', w.store, w.id, w.updatedAt);
-        }
-      }));
+        });
+      });
     },
     async applyRemote(recs) {
       const d = await db();
       let n = 0;
-      await lock(() => d.withTransactionAsync(async () => {
-        for (const w of recs) {
-          if (w.store === 'shop') {
-            if (w.id !== SHOP_RECORD_ID) continue;
-            const local = (await readSettings(d)) ?? ({} as Settings);
-            const known = local.sharedUpdatedAt;
-            const dirty = ((await d.getFirstAsync<{ value: string }>('SELECT value FROM meta WHERE key = ?', 'shopDirty'))?.value ?? '') === '1';
-            if (!takeRemote(known == null ? undefined : { updatedAt: known, dirty }, w)) continue;
-            const merged = mergeShopSettings({ ...local, sharedUpdatedAt: undefined }, w);
-            if (!merged) continue;
-            await d.runAsync('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)', 'settings', JSON.stringify(merged));
-            await d.runAsync('DELETE FROM meta WHERE key = ?', 'shopDirty');
+      await lock(async () => {
+        if (!tracking) return;
+        await d.withTransactionAsync(async () => {
+          for (const w of recs) {
+            if (w.store === 'shop') {
+              if (w.id !== SHOP_RECORD_ID) continue;
+              const local = (await readSettings(d)) ?? ({} as Settings);
+              const known = local.sharedUpdatedAt;
+              const dirty = ((await d.getFirstAsync<{ value: string }>('SELECT value FROM meta WHERE key = ?', 'shopDirty'))?.value ?? '') === '1';
+              if (!takeRemote(known == null ? undefined : { updatedAt: known, dirty }, w)) continue;
+              const merged = mergeShopSettings({ ...local, sharedUpdatedAt: undefined }, w);
+              if (!merged) continue;
+              await d.runAsync('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)', 'settings', JSON.stringify(merged));
+              await d.runAsync('DELETE FROM meta WHERE key = ?', 'shopDirty');
+              n++;
+              continue;
+            }
+            const cur = await d.getFirstAsync<{ updated_at: number; dirty: number }>(
+              'SELECT updated_at, dirty FROM records WHERE store = ? AND id = ?',
+              w.store,
+              w.id,
+            );
+            if (!takeRemote(cur ? { updatedAt: cur.updated_at, dirty: cur.dirty === 1 } : undefined, w)) continue;
+            await d.runAsync('INSERT OR REPLACE INTO records (store, id, data, updated_at, dirty) VALUES (?, ?, ?, ?, 0)', w.store, w.id, w.data, w.updatedAt);
             n++;
-            continue;
           }
-          const cur = await d.getFirstAsync<{ updated_at: number; dirty: number }>(
-            'SELECT updated_at, dirty FROM records WHERE store = ? AND id = ?',
-            w.store,
-            w.id,
-          );
-          if (!takeRemote(cur ? { updatedAt: cur.updated_at, dirty: cur.dirty === 1 } : undefined, w)) continue;
-          await d.runAsync('INSERT OR REPLACE INTO records (store, id, data, updated_at, dirty) VALUES (?, ?, ?, ?, 0)', w.store, w.id, w.data, w.updatedAt);
-          n++;
-        }
-      }));
+        });
+      });
       return n;
     },
     async getCursor() {
       return Number((await getMeta('cursor')) ?? 0);
     },
     async setCursor(n) {
-      await setMeta('cursor', String(n));
+      const d = await db();
+      await lock(async () => {
+        if (tracking) await d.runAsync('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)', 'cursor', String(n));
+      });
     },
   };
 }
