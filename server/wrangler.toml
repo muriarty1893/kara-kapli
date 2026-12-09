@@ -1,0 +1,13 @@
+name = "kara-kapli-sync"
+main = "src/index.ts"
+compatibility_date = "2026-08-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "kara-kapli"
+database_id = "00000000-0000-0000-0000-000000000000" # placeholder, filled in Task 9
+migrations_dir = "migrations"
+
+[vars]
+MIN_APP_BUILD = "15"
+GOOGLE_CLIENT_ID = ""
