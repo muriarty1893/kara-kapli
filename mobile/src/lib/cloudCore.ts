@@ -4,7 +4,7 @@ import { LOCAL_BACKUP_DIR, localBackupName, makeBackup } from './backup';
 import type { LocalBackupKind } from './backup';
 import { CloudError } from './cloudApi';
 import type { CloudApi, Enrolled, RecoverShop } from './cloudApi';
-import { SHARED_SETTINGS_KEYS, syncOnce } from './sync';
+import { syncOnce } from './sync';
 import type { SyncPort } from './sync';
 import type { LedgerData, Settings } from './types';
 
@@ -18,6 +18,8 @@ export type CloudStatus = {
   message: string | null;
   /** When this phone joined the cloud; null while off. */
   enrolledAt: number | null;
+  /** The shop this phone belongs to; null while off. */
+  shopId: string | null;
 };
 
 /** Secure-store key of the device token (kept out of SQLite, so out of Android's Google backup). */
@@ -31,6 +33,8 @@ export const MSG_ALREADY_ON = 'Bu telefon zaten bulutta';
 export const MSG_BACKUP_FAILED = 'Önceki defter yedeklenemedi, katılma durduruldu';
 export const MSG_QUOTA = 'Bulut dolu. Lütfen bize yazın.';
 export const MSG_NO_SHOP = 'Bu Google hesabıyla açılmış bir dükkân bulunamadı';
+export const MSG_ALREADY_MEMBER = 'Bu Google hesabıyla zaten bir dükkân var. "Defterimi geri getir" ile giriş yapın';
+export const MSG_RELINK = 'Bu telefonun bulut bağlantısı kayboldu. "Defterimi geri getir" ile yeniden bağlanın.';
 
 /** A failure whose message is Turkish text meant for the screen as it is. */
 export class CloudUserError extends Error {
@@ -50,7 +54,7 @@ const LEAVE_WAIT_MS = 5_000;
 const BOOK_STORES = ['entries', 'parties', 'cheques', 'products', 'accounts', 'stockCounts', 'handwritten'] as const;
 const LEDGER_STORES = ['entries', 'parties', 'cheques', 'categories', 'products', 'accounts', 'stockCounts', 'handwritten'] as const;
 
-const OFF: CloudStatus = { state: 'off', lastSyncAt: null, pending: 0, oversize: 0, message: null, enrolledAt: null };
+const OFF: CloudStatus = { state: 'off', lastSyncAt: null, pending: 0, oversize: 0, message: null, enrolledAt: null, shopId: null };
 
 /** meta.cloud. The pull cursor lives in its own meta key ('cursor'), owned by db.syncPort(). */
 interface CloudMeta {
@@ -63,11 +67,10 @@ interface CloudMeta {
 export interface CloudDb {
   setTracking(on: boolean, onChange?: () => void): void;
   isTracking(): boolean;
-  markAllDirty(): Promise<void>;
+  markAllDirty(includeShared?: boolean): Promise<void>;
   syncPort(): SyncPort;
   getMeta(key: string): Promise<string | null>;
   setMeta(key: string, value: string | null): Promise<void>;
-  replaceAll(data: LedgerData, settings: Settings): Promise<void>;
   patchSettings(patch: Partial<Settings>, shared?: boolean, fallback?: Settings): Promise<Settings>;
 }
 
@@ -115,6 +118,7 @@ export function makeCloud(deps: CloudDeps) {
   let status: CloudStatus = OFF;
   const listeners = new Set<() => void>();
   let timer: ReturnType<typeof setTimeout> | null = null;
+  let pendingChange = false;
   let running = false;
   /** Settles when the running sync is done; leaving waits for it so none of its writes land after a wipe. */
   let inFlight: Promise<void> | null = null;
@@ -123,6 +127,8 @@ export function makeCloud(deps: CloudDeps) {
   let foreground = true;
   /** Bumped on enrol and leave, so a sync that was running across one of those drops its result. */
   let epoch = 0;
+  /** One sign-in and one safety backup shared by the multi-shop picker. */
+  let pendingRecovery: { idToken: string; label: string; backupPath: string | null } | null = null;
 
   function setStatus(patch: Partial<CloudStatus>) {
     status = { ...status, ...patch };
@@ -132,12 +138,15 @@ export function makeCloud(deps: CloudDeps) {
   function clearTimer() {
     if (timer) clearTimeout(timer);
     timer = null;
+    pendingChange = false;
   }
 
-  function schedule(ms: number) {
+  function schedule(ms: number, forChange = false) {
     clearTimer();
+    pendingChange = forChange;
     timer = setTimeout(() => {
       timer = null;
+      pendingChange = false;
       void runSync();
     }, ms);
   }
@@ -147,10 +156,25 @@ export function makeCloud(deps: CloudDeps) {
     if (!raw) return null;
     try {
       const m = JSON.parse(raw) as CloudMeta;
-      return m && typeof m.deviceId === 'string' ? m : null;
+      return m && typeof m.deviceId === 'string' && typeof m.shopId === 'string' ? m : null;
     } catch {
       return null;
     }
+  }
+
+  /** A token comes from SecureStore, which phone backups do not restore; SQLite meta does come back. */
+  async function hasToken(): Promise<boolean> {
+    try {
+      return !!(await deps.secure.get(CLOUD_TOKEN_KEY));
+    } catch {
+      return false;
+    }
+  }
+
+  async function dropOrphanMeta() {
+    await db.setMeta('cloud', null);
+    await db.setMeta('cursor', null);
+    setStatus({ ...OFF, message: MSG_RELINK });
   }
 
   async function pendingCount(port: SyncPort): Promise<number> {
@@ -168,7 +192,7 @@ export function makeCloud(deps: CloudDeps) {
       again = true;
       return;
     }
-    schedule(DEBOUNCE_MS);
+    schedule(DEBOUNCE_MS, true);
   }
 
   /**
@@ -294,7 +318,7 @@ export function makeCloud(deps: CloudDeps) {
     const enrolledAt = now();
     await db.setMeta('cloud', JSON.stringify({ shopId: e.shopId, deviceId: e.deviceId, lastSyncAt: null, enrolledAt } satisfies CloudMeta));
     db.setTracking(true, requestSync);
-    setStatus({ ...OFF, state: 'idle', enrolledAt });
+    setStatus({ ...OFF, state: 'idle', enrolledAt, shopId: e.shopId });
     try {
       deps.onEnrolled?.();
     } catch {
@@ -312,18 +336,16 @@ export function makeCloud(deps: CloudDeps) {
     return out as unknown as LedgerData;
   }
 
-  /** This phone's own settings (PIN, theme, text size, onboarded...); the shop's shared ones come with the pull. */
-  function perPhoneSettings(s: Settings): Settings {
-    const out: Record<string, unknown> = { ...s };
-    for (const k of SHARED_SETTINGS_KEYS) delete out[k];
-    delete out.sharedUpdatedAt;
-    return out as unknown as Settings;
-  }
-
   async function createShop(): Promise<void> {
     if (db.isTracking()) throw new CloudUserError(MSG_ALREADY_ON);
     const idToken = await deps.signIn();
-    const e = await api.createShop(idToken, deps.deviceLabel());
+    let e: Enrolled;
+    try {
+      e = await api.createShop(idToken, deps.deviceLabel());
+    } catch (err) {
+      if (err instanceof CloudError && err.code === 'already_member') throw new CloudUserError(MSG_ALREADY_MEMBER);
+      throw err;
+    }
     await enrol(e);
     await db.markAllDirty();
     // markAllDirty stamps stored settings; this also covers a phone that has never saved any.
@@ -336,7 +358,7 @@ export function makeCloud(deps: CloudDeps) {
    * Writes a safety backup of real books to yedekler/ (listed by "Yedekten geri yükle"). Done before anything
    * else, so a failure stops the join or recovery with nothing changed (and the invite code not spent).
    */
-  async function backupBeforeReplace(kind: LocalBackupKind): Promise<string | null> {
+  async function backupBeforeJoin(kind: LocalBackupKind): Promise<string | null> {
     const st = store.getState();
     if (!hasRealBooks(st)) return null;
     const at = new Date(now());
@@ -350,49 +372,70 @@ export function makeCloud(deps: CloudDeps) {
     }
   }
 
-  /** The phone's books give way to the shop's: emptied, enrolled, then filled by the first pull. */
-  async function replaceAndEnrol(e: Enrolled) {
-    await db.replaceAll(ledgerOf({} as LedgerData), perPhoneSettings(store.getState().settings));
+  /** Keeps this phone's books: marks them for upload, enrols, then the first sync pushes and pulls. */
+  async function mergeAndEnrol(e: Enrolled) {
     await enrol(e);
+    await db.markAllDirty(false);
     await store.reload();
     await runSync();
   }
 
   async function joinShop(code: string): Promise<{ backupPath: string | null }> {
     if (db.isTracking()) throw new CloudUserError(MSG_ALREADY_ON);
-    const backupPath = await backupBeforeReplace('katilmadan-once');
+    const backupPath = await backupBeforeJoin('katilmadan-once');
     const idToken = await deps.signIn();
     const e = await api.join(idToken, code.trim(), deps.deviceLabel());
-    await replaceAndEnrol(e);
+    await mergeAndEnrol(e);
     return { backupPath };
   }
 
   /**
    * "Defterimi geri getir": back into the shop this Google account is a member of, without another phone.
-   * With several shops it takes the newest (no picker yet).
+   * With several shops the first call returns them for the picker; the second call takes the chosen id using
+   * the same sign-in and safety backup.
    */
-  async function recoverShop(): Promise<{ backupPath: string | null }> {
+  async function recoverShop(shopId?: string): Promise<{ backupPath: string | null; shops?: RecoverShop[] }> {
     if (db.isTracking()) throw new CloudUserError(MSG_ALREADY_ON);
-    const backupPath = await backupBeforeReplace('geri-getirmeden-once');
-    const idToken = await deps.signIn();
-    const label = deps.deviceLabel();
+    const pending = shopId !== undefined ? pendingRecovery : null;
+    let backupPath: string | null;
+    let idToken: string;
+    let label: string;
+    if (pending) {
+      ({ idToken, label, backupPath } = pending);
+    } else {
+      backupPath = await backupBeforeJoin('geri-getirmeden-once');
+      idToken = await deps.signIn();
+      label = deps.deviceLabel();
+    }
     let e: Enrolled;
     try {
-      try {
-        e = await api.recover(idToken, label);
-      } catch (err) {
-        if (!(err instanceof CloudError && err.code === 'choose_shop')) throw err;
-        const shops = (Array.isArray(err.body?.shops) ? err.body.shops : []) as RecoverShop[];
-        const newest = shops.reduce<RecoverShop | null>((a, b) => (a && a.createdAt >= b.createdAt ? a : b), null);
-        if (!newest) throw err;
-        e = await api.recover(idToken, label, newest.id);
+      if (shopId !== undefined) {
+        e = await api.recover(idToken, label, shopId);
+      } else {
+        try {
+          e = await api.recover(idToken, label);
+        } catch (err) {
+          if (!(err instanceof CloudError && err.code === 'choose_shop')) throw err;
+          const shops = (Array.isArray(err.body?.shops) ? err.body.shops : []) as RecoverShop[];
+          if (shops.length === 0) throw err;
+          pendingRecovery = { idToken, label, backupPath };
+          return { backupPath, shops };
+        }
       }
     } catch (err) {
-      if (err instanceof CloudError && err.code === 'not_found') throw new CloudUserError(MSG_NO_SHOP);
+      if (err instanceof CloudError && err.code === 'not_found') {
+        pendingRecovery = null;
+        throw new CloudUserError(MSG_NO_SHOP);
+      }
       throw err;
     }
-    await replaceAndEnrol(e);
+    pendingRecovery = null;
+    await mergeAndEnrol(e);
     return { backupPath };
+  }
+
+  function cancelRecover() {
+    pendingRecovery = null;
   }
 
   async function leaveCloud(): Promise<void> {
@@ -421,15 +464,20 @@ export function makeCloud(deps: CloudDeps) {
         void runSync();
       } else if (s === 'background') {
         foreground = false;
+        const flush = timer !== null && pendingChange;
         clearTimer();
+        if (flush) void runSync();
       }
     });
     void (async () => {
       const m = await readMeta();
       if (stopped || !m) return;
-      // A missing token (say, the db came back from a phone backup) surfaces as 401 and leaves cleanly.
+      if (!(await hasToken())) {
+        if (!stopped) await dropOrphanMeta();
+        return;
+      }
       db.setTracking(true, requestSync);
-      setStatus({ ...OFF, state: 'idle', lastSyncAt: m.lastSyncAt ?? null, enrolledAt: m.enrolledAt ?? null });
+      setStatus({ ...OFF, state: 'idle', lastSyncAt: m.lastSyncAt ?? null, enrolledAt: m.enrolledAt ?? null, shopId: m.shopId });
       await runSync();
     })().catch(() => undefined);
     return () => {
@@ -449,11 +497,15 @@ export function makeCloud(deps: CloudDeps) {
       if (!db.isTracking()) {
         const m = await readMeta();
         if (!m) return;
+        if (!(await hasToken())) {
+          await dropOrphanMeta();
+          return;
+        }
         if (!db.isTracking()) {
           // Headless (app closed): no 30 s timer afterwards; the app's own start resumes the loop.
           foreground = deps.appState.currentState == null || deps.appState.currentState === 'active';
           db.setTracking(true, requestSync);
-          setStatus({ ...OFF, state: 'idle', lastSyncAt: m.lastSyncAt ?? null, enrolledAt: m.enrolledAt ?? null });
+          setStatus({ ...OFF, state: 'idle', lastSyncAt: m.lastSyncAt ?? null, enrolledAt: m.enrolledAt ?? null, shopId: m.shopId });
         }
       }
       if (running) {
@@ -493,6 +545,7 @@ export function makeCloud(deps: CloudDeps) {
     createShop,
     joinShop,
     recoverShop,
+    cancelRecover,
     leaveCloud,
     deleteCloudData,
     forgetPinAndWipe,

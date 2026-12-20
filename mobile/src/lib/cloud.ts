@@ -15,7 +15,7 @@ import { currentBuild } from './update';
 
 export type { CloudState, CloudStatus } from './cloudCore';
 export { CloudUserError, isCancelled } from './cloudCore';
-export type { DeviceInfo } from './cloudApi';
+export type { DeviceInfo, RecoverShop } from './cloudApi';
 export { CloudError } from './cloudApi';
 
 const cfg = ((Constants.expoConfig?.extra as { cloud?: { apiUrl?: string; googleWebClientId?: string } } | undefined)?.cloud ?? {}) as {
@@ -102,6 +102,7 @@ export const sendPushToken = cloud.sendPushToken;
 export const createShop = cloud.createShop;
 export const joinShop = cloud.joinShop;
 export const recoverShop = cloud.recoverShop;
+export const cancelRecover = cloud.cancelRecover;
 export const leaveCloud = cloud.leaveCloud;
 export const deleteCloudData = cloud.deleteCloudData;
 export const forgetPinAndWipe = cloud.forgetPinAndWipe;

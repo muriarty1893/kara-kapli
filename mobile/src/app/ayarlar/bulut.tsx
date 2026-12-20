@@ -1,7 +1,9 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { Linking, Text, View } from 'react-native';
+import { Linking, Modal, ScrollView, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
+  cancelRecover,
   cloudAvailable,
   createShop,
   deleteCloudData,
@@ -14,6 +16,7 @@ import {
   removeDevice,
   useCloudStatus,
   type DeviceInfo,
+  type RecoverShop,
 } from '../../lib/cloud';
 import { relativeTime } from '../../lib/dates';
 import { getState } from '../../lib/store';
@@ -36,10 +39,12 @@ function hasRealBooks(): boolean {
 
 export default function CloudScreen() {
   const { c, type } = useTheme();
+  const insets = useSafeAreaInsets();
   const status = useCloudStatus();
   const [busy, setBusy] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [qr, setQr] = useState<string | null>(null);
+  const [shopChoice, setShopChoice] = useState<RecoverShop[] | null>(null);
   const [phones, setPhones] = useState<DeviceInfo[] | null>(null);
   const [phonesFailed, setPhonesFailed] = useState(false);
   const on = status.state !== 'off';
@@ -81,7 +86,7 @@ export default function CloudScreen() {
     if (hasRealBooks()) {
       const ok = await confirmDialog({
         title: 'Dükkâna katıl',
-        body: 'Bu telefondaki defter, katıldığınız dükkânın defteriyle değiştirilecek. Önce bu telefona bir yedek alınır.',
+        body: 'Bu telefondaki defter dükkânın defteriyle birleştirilecek; kayıtlar silinmez. Önce bu telefona bir yedek alınır.',
         confirm: 'Devam',
         danger: true,
       });
@@ -104,16 +109,29 @@ export default function CloudScreen() {
     if (hasRealBooks()) {
       const ok = await confirmDialog({
         title: 'Defterimi geri getir',
-        body: 'Bu telefondaki defter, buluttaki dükkân defteriyle değiştirilecek. Önce bu telefona bir yedek alınır.',
+        body: 'Bu telefondaki defter buluttaki dükkân defteriyle birleştirilecek; kayıtlar silinmez. Önce bu telefona bir yedek alınır.',
         confirm: 'Devam',
         danger: true,
       });
       if (!ok) return;
     }
     await run(async () => {
-      const { backupPath } = await recoverShop();
-      if (backupPath) toast('Eski defterin yedeği telefona kaydedildi');
+      const res = await recoverShop();
+      if (res.shops) setShopChoice(res.shops);
+      else if (res.backupPath) toast('Eski defterin yedeği telefona kaydedildi');
     });
+  };
+
+  const pickShop = (id: string) =>
+    run(async () => {
+      const res = await recoverShop(id);
+      setShopChoice(null);
+      if (res.backupPath) toast('Eski defterin yedeği telefona kaydedildi');
+    });
+
+  const closeShopPicker = () => {
+    cancelRecover();
+    setShopChoice(null);
   };
 
   const addPhone = () =>
@@ -176,6 +194,7 @@ export default function CloudScreen() {
               Defteriniz internette de saklanır. Telefon kaybolsa da kaybolmaz, dükkândaki öbür telefonlar da aynı defteri görür. İsterseniz açın, istediğiniz zaman kapatın.
             </Text>
           </Plate>
+          {status.message && <Text style={[type.body, { color: c.ink2 }]}>{status.message}</Text>}
           <Btn label="Yeni dükkân aç" icon="cloud-upload-outline" big disabled={busy} onPress={() => void create()} />
           <Btn label="Dükkâna katıl (QR okut)" icon="qrcode-scan" variant="outline" big disabled={busy} onPress={() => void startJoin()} />
           <Btn label="Defterimi geri getir" icon="cloud-download-outline" variant="outline" big disabled={busy} onPress={() => void startRecover()} />
@@ -191,6 +210,9 @@ export default function CloudScreen() {
                   {t}
                 </Text>
               ))}
+              {status.shopId && (
+                <Text style={[type.body, { color: c.ink3 }]}>Dükkân kodu: {status.shopId.slice(0, 8)}</Text>
+              )}
             </Plate>
             {!removed && <Btn label="Telefon ekle" icon="cellphone-link" big disabled={busy} onPress={() => void addPhone()} />}
           </Section>
@@ -226,6 +248,38 @@ export default function CloudScreen() {
             setReload((n) => n + 1);
           }} />}
       {scanning && <BarcodeScanner qr title="Dükkân kodunu okutun" once onClose={() => setScanning(false)} onScan={onScan} />}
+      {shopChoice && (
+        <Modal visible animationType="slide" onRequestClose={closeShopPicker}>
+          <ScrollView
+            style={{ flex: 1, backgroundColor: c.ground }}
+            contentContainerStyle={{
+              padding: space.s5,
+              paddingTop: insets.top + space.s5,
+              paddingBottom: insets.bottom + space.s5,
+              gap: space.s4,
+            }}
+          >
+            <Text style={[type.title, { color: c.ink }]} accessibilityRole="header">
+              Dükkân seçin
+            </Text>
+            <Text style={[type.body, { color: c.ink2 }]}>
+              Bu Google hesabı birden fazla dükkâna bağlı. Hangisine gireceğinizi seçin.
+            </Text>
+            {shopChoice.map((s) => (
+              <Plate key={s.id} tone="quiet" style={{ padding: space.s4, paddingHorizontal: space.s5, gap: space.s3 }}>
+                <View style={{ gap: space.s1 }}>
+                  <Text style={[type.bodyStrong, { color: c.ink }]}>Dükkân {s.id.slice(0, 8)}</Text>
+                  <Text style={[type.body, { color: c.ink3 }]}>
+                    {s.devices} telefon · {relativeTime(s.createdAt)}
+                  </Text>
+                </View>
+                <Btn label="Bu dükkâna gir" big disabled={busy} onPress={() => void pickShop(s.id)} />
+              </Plate>
+            ))}
+            <Btn label="Vazgeç" variant="outline" big disabled={busy} onPress={closeShopPicker} />
+          </ScrollView>
+        </Modal>
+      )}
     </Screen>
   );
 }

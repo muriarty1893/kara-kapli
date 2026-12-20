@@ -216,8 +216,10 @@ export interface Settings {
   shopNameSeeded?: boolean;
   /** Elle fiş: print Tutar and TOPLAM as he writes. Missing means on. */
   autoTotals?: boolean;
-  /** When the shared keys (businessName, shop, productGroups) last changed; used by cloud sync. */
+  /** When the shared keys (businessName, shop, productGroups, textSize, theme, autoTotals) last changed; used by cloud sync. */
   sharedUpdatedAt?: number;
+  /** Per-key stamps for the shared keys, so two phones editing different keys both keep their change. */
+  sharedStamps?: Record<string, number>;
 }
 
 export interface LedgerData {

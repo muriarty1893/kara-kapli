@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { chunkForPush, loadStable, memoryPort, mergeShopSettings, nextStamp, shopSettingsWire, syncOnce, takeRemote, toWire, utf8Length } from './sync';
+import { decodeInk, encodeInk, INKS } from './handwritten';
 import type { PullResult, PushResult } from './cloudApi';
 import type { SyncPort, WireRecord } from './sync';
 import type { Settings } from './types';
@@ -179,7 +180,7 @@ describe('syncOnce', () => {
 
 describe('shop settings', () => {
   const base = {
-    businessName: 'Eski', textSize: 'normal', theme: 'dark', pinHash: null, pinSalt: null, lastBackupAt: null, onboarded: true,
+    businessName: 'Eski', textSize: 'normal', theme: 'dark', autoTotals: true, pinHash: 'h', pinSalt: 's', lastBackupAt: null, onboarded: true,
     shop: { name: 'Dükkan' }, productGroups: ['a'],
   } as unknown as Settings;
 
@@ -189,19 +190,80 @@ describe('shop settings', () => {
     expect(w?.store).toBe('shop');
     expect(w?.id).toBe('settings');
     expect(w?.updatedAt).toBe(4);
-    expect(JSON.parse(w!.data).businessName).toBe('Eski');
-    expect(JSON.parse(w!.data).theme).toBeUndefined();
+    const shared = JSON.parse(w!.data);
+    expect(shared).toEqual({
+      businessName: 'Eski',
+      shop: { name: 'Dükkan' },
+      productGroups: ['a'],
+      textSize: 'normal',
+      theme: 'dark',
+      autoTotals: true,
+      _stamps: { businessName: 4, shop: 4, productGroups: 4, textSize: 4, theme: 4, autoTotals: 4 },
+    });
   });
 
-  it('merges only shared keys', () => {
+  it('sends a per-key stamp and falls back to sharedUpdatedAt for keys without one', () => {
+    const w = shopSettingsWire({ ...base, sharedUpdatedAt: 4, sharedStamps: { theme: 9 } });
+    expect(JSON.parse(w!.data)._stamps).toEqual({
+      businessName: 4,
+      shop: 4,
+      productGroups: 4,
+      textSize: 4,
+      theme: 9,
+      autoTotals: 4,
+    });
+  });
+
+  it('merges only shared keys, including theme, text size and auto totals', () => {
     const local = { ...base, sharedUpdatedAt: 1 };
-    const remote: WireRecord = { store: 'shop', id: 'settings', data: JSON.stringify({ businessName: 'Yeni', theme: 'light', productGroups: ['b'] }), updatedAt: 2, deleted: false };
+    const remote: WireRecord = {
+      store: 'shop',
+      id: 'settings',
+      data: JSON.stringify({ businessName: 'Yeni', theme: 'light', textSize: 'buyuk', autoTotals: false, productGroups: ['b'], pinHash: 'evil' }),
+      updatedAt: 2,
+      deleted: false,
+    };
     const m = mergeShopSettings(local, remote)!;
     expect(m.businessName).toBe('Yeni');
     expect(m.productGroups).toEqual(['b']);
     expect(m.shop).toEqual({ name: 'Dükkan' });
-    expect(m.theme).toBe('dark');
+    expect(m.theme).toBe('light');
+    expect(m.textSize).toBe('buyuk');
+    expect(m.autoTotals).toBe(false);
+    expect(m.pinHash).toBe('h');
     expect(m.sharedUpdatedAt).toBe(2);
+    expect(m.sharedStamps).toEqual({ businessName: 2, shop: 1, productGroups: 2, textSize: 2, theme: 2, autoTotals: 2 });
+  });
+
+  it('merges different keys from two phones using their own stamps', () => {
+    const local = {
+      ...base,
+      businessName: 'Yerel',
+      theme: 'sistem',
+      autoTotals: true,
+      sharedUpdatedAt: 200,
+      sharedStamps: { businessName: 200, shop: 50, productGroups: 50, textSize: 50, theme: 50, autoTotals: 50 },
+    } as Settings;
+    const remote: WireRecord = {
+      store: 'shop',
+      id: 'settings',
+      data: JSON.stringify({
+        businessName: 'Sunucu',
+        theme: 'koyu',
+        shop: { name: 'Dükkan' },
+        productGroups: ['a'],
+        textSize: 'normal',
+        autoTotals: true,
+        _stamps: { businessName: 50, theme: 200, shop: 50, productGroups: 50, textSize: 50, autoTotals: 50 },
+      }),
+      updatedAt: 201,
+      deleted: false,
+    };
+    const m = mergeShopSettings(local, remote)!;
+    expect(m.businessName).toBe('Yerel');
+    expect(m.theme).toBe('koyu');
+    expect(m.sharedStamps).toEqual({ businessName: 200, shop: 50, productGroups: 50, textSize: 50, theme: 200, autoTotals: 50 });
+    expect(m.sharedUpdatedAt).toBe(201);
   });
 
   it('keeps local when it is newer', () => {
@@ -223,6 +285,15 @@ describe('chunkForPush', () => {
       expect(utf8Length(JSON.stringify({ records: c }))).toBeLessThanOrEqual(1_200_000);
     }
   });
+  it('skips live demo records but keeps demo tombstones', () => {
+    expect(toWire('entries', { id: 'a', updatedAt: 1, deletedAt: null, demo: true })).toBeNull();
+    expect(toWire('entries', { id: 'a', updatedAt: 2, deletedAt: 5, demo: true })).toMatchObject({
+      store: 'entries',
+      id: 'a',
+      updatedAt: 2,
+      deleted: true,
+    });
+  });
   it('sends a record over 1,000,000 bytes to oversize, counting UTF-8 bytes', () => {
     const big = wire('big', 1, 1_000_001);
     const wide = { ...wire('wide', 1, 0), data: 'ş'.repeat(500_001) }; // 1,000,002 bytes
@@ -233,6 +304,45 @@ describe('chunkForPush', () => {
   it('utf8Length counts multi-byte characters', () => {
     expect(utf8Length('ş')).toBe(2);
     expect(utf8Length('a€😀')).toBe(1 + 3 + 4);
+  });
+});
+
+describe('oversize handwritten receipts', () => {
+  function hugeReceipt() {
+    const points: number[] = [];
+    for (let i = 0; i < 525_000; i++) points.push(i % 2, i % 2);
+    return {
+      id: 'h1',
+      createdAt: 1,
+      updatedAt: 5,
+      deletedAt: null,
+      date: '2026-01-01',
+      shop: ['Dükkan'],
+      ink: encodeInk([{ color: INKS.mavi, width: 2.2, points }]),
+      sentAt: 0,
+      rows: 8,
+    };
+  }
+
+  it('thins ink so an old oversized receipt can be pushed and keeps its ends', () => {
+    const receipt = hugeReceipt();
+    expect(utf8Length(JSON.stringify(receipt))).toBeGreaterThan(1_000_000);
+    const w = toWire('handwritten', receipt)!;
+    expect(utf8Length(w.data)).toBeLessThanOrEqual(1_000_000);
+    const out = decodeInk(JSON.parse(w.data).ink);
+    expect(out).toHaveLength(1);
+    expect(out[0]!.points.slice(0, 2)).toEqual([0, 0]);
+    expect(out[0]!.points.slice(-2)).toEqual([1, 1]);
+  });
+
+  it('picks up a clean oversized local receipt once so it gets repaired', async () => {
+    const receipt = hugeReceipt();
+    const m = memoryPort({
+      rows: [{ store: 'handwritten', id: receipt.id, data: JSON.stringify(receipt), updatedAt: receipt.updatedAt, dirty: false }],
+    });
+    const dirty = await m.getDirty();
+    expect(dirty).toHaveLength(1);
+    expect(utf8Length(dirty[0]!.data)).toBeLessThanOrEqual(1_000_000);
   });
 });
 
@@ -264,11 +374,12 @@ describe('memoryPort (reference rules for db.syncPort)', () => {
 
   it('applyRemote applies a shop settings record and keeps per-phone keys', async () => {
     const m = memoryPort({ settings: { ...settings, sharedUpdatedAt: 1 } });
-    const shop: WireRecord = { store: 'shop', id: 'settings', data: JSON.stringify({ businessName: 'Yeni', productGroups: ['b'], theme: 'light' }), updatedAt: 5, deleted: false };
+    const shop: WireRecord = { store: 'shop', id: 'settings', data: JSON.stringify({ businessName: 'Yeni', productGroups: ['b'], theme: 'light', pinHash: 'evil' }), updatedAt: 5, deleted: false };
     expect(await m.applyRemote([shop])).toBe(1);
     expect(m.state.settings?.businessName).toBe('Yeni');
     expect(m.state.settings?.productGroups).toEqual(['b']);
-    expect(m.state.settings?.theme).toBe('dark');
+    expect(m.state.settings?.theme).toBe('light');
+    expect(m.state.settings?.textSize).toBe('buyuk');
     expect(m.state.settings?.pinHash).toBe('h');
     expect(m.state.settings?.sharedUpdatedAt).toBe(5);
     expect(m.state.shopDirty).toBe(false);

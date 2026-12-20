@@ -65,6 +65,27 @@ let state: State = {
 const listeners = new Set<() => void>();
 /** Bumped by every change to the state, so reload() can tell that a save happened while it was reading. */
 let generation = 0;
+let pendingWrites = 0;
+const idleWaiters: (() => void)[] = [];
+
+async function tracked<T>(fn: () => Promise<T>): Promise<T> {
+  pendingWrites++;
+  try {
+    return await fn();
+  } finally {
+    pendingWrites--;
+    if (pendingWrites === 0) idleWaiters.splice(0).forEach((resolve) => resolve());
+  }
+}
+
+function waitForWrites(): Promise<void> {
+  if (pendingWrites === 0) return Promise.resolve();
+  return new Promise((resolve) => idleWaiters.push(resolve));
+}
+
+function wrapped<A extends unknown[], R>(fn: (...args: A) => Promise<R>): (...args: A) => Promise<R> {
+  return (...args) => tracked(() => fn(...args));
+}
 
 function set(patch: Partial<State>) {
   generation++;
@@ -220,7 +241,7 @@ export function initOnce(): Promise<void> {
   return initing;
 }
 
-export async function init() {
+async function initImpl() {
   const data = await db.loadAll();
   let cats = data.categories;
   // A phone interrupted while joining a shop must not seed categories: they would be pushed as duplicates.
@@ -256,7 +277,10 @@ export async function init() {
 export async function reload() {
   // A save made while the database was being read would be missing from the snapshot (and vanish from the
   // screen), so the read is repeated. If every try raced a save, the state already has those saves; keep it.
-  const data = await loadStable(() => db.loadAll(), () => generation);
+  const data = await loadStable(async () => {
+    await waitForWrites();
+    return db.loadAll();
+  }, () => generation);
   if (data) set(loadedPatch(data, data.categories));
 }
 
@@ -265,14 +289,14 @@ export const isCloudOn = () => db.isTracking();
 
 export type EntryDraft = Omit<Entry, 'id' | 'createdAt' | 'updatedAt' | 'deletedAt'> & Partial<Pick<Entry, 'id' | 'createdAt' | 'deletedAt'>>;
 
-export async function saveEntry(draft: EntryDraft): Promise<Entry> {
+async function saveEntryImpl(draft: EntryDraft): Promise<Entry> {
   const e = stamp({ deletedAt: null, ...draft }, state.entries) as Entry;
   set({ entries: upsert(state.entries, e) });
   await db.putRecord('entries', e);
   return e;
 }
 
-async function setEntryDeleted(id: string, deletedAt: number | null) {
+async function setEntryDeletedImpl(id: string, deletedAt: number | null) {
   const e = state.entries.find((x) => x.id === id);
   if (!e) return;
   const next = { ...e, deletedAt, updatedAt: bump(e) };
@@ -286,7 +310,7 @@ export const restoreEntry = (id: string) => setEntryDeleted(id, null);
 
 export type PartyDraft = Omit<Party, 'id' | 'createdAt' | 'updatedAt' | 'deletedAt'> & Partial<Pick<Party, 'id' | 'createdAt'>>;
 
-export async function saveParty(draft: PartyDraft): Promise<Party> {
+async function savePartyImpl(draft: PartyDraft): Promise<Party> {
   const p = stamp({ deletedAt: null, ...draft }, state.parties) as Party;
   set({ parties: upsert(state.parties, p) });
   await db.putRecord('parties', p);
@@ -297,7 +321,7 @@ export async function saveParty(draft: PartyDraft): Promise<Party> {
  * Writes a person's balance from before the app (açılış bakiyesi) as one entry.
  * Positive: they owe you. Negative: you owe them.
  */
-export async function saveOpeningBalance(partyId: string, balance: Kurus, demo?: boolean) {
+async function saveOpeningBalanceImpl(partyId: string, balance: Kurus, demo?: boolean) {
   if (balance === 0) return;
   await saveEntry({
     type: balance > 0 ? 'acilisAlacak' : 'acilisBorc',
@@ -313,7 +337,7 @@ export async function saveOpeningBalance(partyId: string, balance: Kurus, demo?:
   });
 }
 
-export async function setPartyDeleted(id: string, deleted: boolean) {
+async function setPartyDeletedImpl(id: string, deleted: boolean) {
   const p = state.parties.find((x) => x.id === id);
   if (!p) return;
   const next = { ...p, deletedAt: deleted ? Date.now() : null, updatedAt: bump(p) };
@@ -324,7 +348,7 @@ export async function setPartyDeleted(id: string, deleted: boolean) {
 export type ProductDraft = Omit<Product, 'id' | 'createdAt' | 'updatedAt' | 'deletedAt' | 'priceUpdatedAt'> &
   Partial<Pick<Product, 'id' | 'createdAt' | 'priceUpdatedAt'>>;
 
-export async function saveProduct(draft: ProductDraft): Promise<Product> {
+async function saveProductImpl(draft: ProductDraft): Promise<Product> {
   const old = draft.id ? state.products.find((p) => p.id === draft.id) : undefined;
   const priceUpdatedAt = !old || old.price !== draft.price ? Date.now() : old.priceUpdatedAt;
   const p = stamp({ deletedAt: null, ...draft, priceUpdatedAt }, state.products) as Product;
@@ -333,7 +357,7 @@ export async function saveProduct(draft: ProductDraft): Promise<Product> {
   return p;
 }
 
-export async function setProductDeleted(id: string, deleted: boolean) {
+async function setProductDeletedImpl(id: string, deleted: boolean) {
   const p = state.products.find((x) => x.id === id);
   if (!p) return;
   const next = { ...p, deletedAt: deleted ? Date.now() : null, updatedAt: bump(p) };
@@ -344,7 +368,7 @@ export async function setProductDeleted(id: string, deleted: boolean) {
 /* ── Stock counts ───────────────────────────────────────── */
 
 /** Records "this many on the shelf" for a product; its stock is worked out from here on. */
-export async function saveStockCount(productId: string, qty: number, date: ISODate = state.today, note = ''): Promise<StockCount> {
+async function saveStockCountImpl(productId: string, qty: number, date: ISODate = state.today, note = ''): Promise<StockCount> {
   const c = stamp({ productId, qty: Math.max(0, Math.round(qty * 1000) / 1000), date, note, deletedAt: null }) as StockCount;
   set({ stockCounts: upsert(state.stockCounts, c) });
   await db.putRecord('stockCounts', c);
@@ -352,7 +376,7 @@ export async function saveStockCount(productId: string, qty: number, date: ISODa
 }
 
 /** Cancels a count (the previous one applies again) or restores it. */
-export async function setStockCountDeleted(id: string, deleted: boolean) {
+async function setStockCountDeletedImpl(id: string, deleted: boolean) {
   const c = state.stockCounts.find((x) => x.id === id);
   if (!c) return;
   const next = { ...c, deletedAt: deleted ? Date.now() : null, updatedAt: bump(c) };
@@ -366,7 +390,7 @@ export async function setStockCountDeleted(id: string, deleted: boolean) {
  * Files a handwritten receipt as sent (or updates it, sent again after more writing). What an
  * earlier reading put in the ledger stays linked, so reading it again replaces rather than adds.
  */
-export async function saveHandwritten(r: Omit<HandwrittenReceipt, 'createdAt' | 'updatedAt' | 'deletedAt'> & { createdAt?: number }): Promise<HandwrittenReceipt> {
+async function saveHandwrittenImpl(r: Omit<HandwrittenReceipt, 'createdAt' | 'updatedAt' | 'deletedAt'> & { createdAt?: number }): Promise<HandwrittenReceipt> {
   const prev = r.id ? state.handwritten.find((x) => x.id === r.id) : undefined;
   const h = stamp({ ...prev, ...r, deletedAt: null }, state.handwritten) as HandwrittenReceipt;
   set({ handwritten: upsert(state.handwritten, h) });
@@ -375,7 +399,7 @@ export async function saveHandwritten(r: Omit<HandwrittenReceipt, 'createdAt' | 
 }
 
 /** Takes a receipt out of the archive, or puts it back (undo). */
-export async function setHandwrittenDeleted(id: string, deleted: boolean) {
+async function setHandwrittenDeletedImpl(id: string, deleted: boolean) {
   const h = state.handwritten.find((x) => x.id === id);
   if (!h) return;
   const next = { ...h, deletedAt: deleted ? Date.now() : null, updatedAt: bump(h) };
@@ -388,7 +412,7 @@ export async function setHandwrittenDeleted(id: string, deleted: boolean) {
  * earlier reading of the same receipt is updated in place; one the new reading no longer has is
  * cancelled (İPTAL), so the change stays visible. `inkRead` is the ink the reading was made from.
  */
-export async function bookHandwritten(id: string, inkRead: string, plan: { role: string; entry: Omit<Entry, 'id' | 'createdAt' | 'updatedAt' | 'deletedAt'> }[], marks: string[]): Promise<Entry[]> {
+async function bookHandwrittenImpl(id: string, inkRead: string, plan: { role: string; entry: Omit<Entry, 'id' | 'createdAt' | 'updatedAt' | 'deletedAt'> }[], marks: string[]): Promise<Entry[]> {
   const h = state.handwritten.find((x) => x.id === id);
   if (!h) return [];
   const before = h.booked ?? {};
@@ -419,7 +443,7 @@ export async function bookHandwritten(id: string, inkRead: string, plan: { role:
 }
 
 /** He looked at a marked receipt ("kontrol edilecek") and it is fine: the marks are done with. */
-export async function markHandwrittenChecked(id: string) {
+async function markHandwrittenCheckedImpl(id: string) {
   const h = state.handwritten.find((x) => x.id === id);
   if (!h) return;
   const now = Date.now();
@@ -435,7 +459,7 @@ export async function markHandwrittenChecked(id: string) {
  * Applies the cost changes from a purchase, and if asked the matching selling-price raises.
  * Returns an undo that puts both back.
  */
-export async function applyCostChanges(changes: CostChange[], opts: { cost: boolean; price: boolean }): Promise<() => Promise<void>> {
+async function applyCostChangesImpl(changes: CostChange[], opts: { cost: boolean; price: boolean }): Promise<() => Promise<void>> {
   const costs = opts.cost ? await setPrices(new Map(changes.map((x) => [x.productId, x.newCost])), 'cost') : new Map<string, Kurus | null>();
   const prices = opts.price
     ? await setPrices(new Map(changes.filter((x) => x.pct !== null).map((x) => [x.productId, x.newPrice])), 'price')
@@ -451,14 +475,14 @@ export async function applyCostChanges(changes: CostChange[], opts: { cost: bool
 const sameGroup = (a: string, b: string) => a.trim().toLocaleLowerCase('tr-TR') === b.trim().toLocaleLowerCase('tr-TR');
 
 /** Adds an empty group so it can be picked when adding products. */
-export async function addProductGroup(name: string) {
+async function addProductGroupImpl(name: string) {
   const n = name.trim();
   if (!n || state.products.some((p) => p.deletedAt === null && sameGroup(p.group, n)) || state.settings.productGroups.some((g) => sameGroup(g, n))) return;
   await updateSettings({ productGroups: [...state.settings.productGroups, n] });
 }
 
 /** Renames a group on every product in it. Renaming onto an existing group merges the two. */
-export async function renameProductGroup(from: string, to: string) {
+async function renameProductGroupImpl(from: string, to: string) {
   const n = to.trim();
   if (!n) return;
   const moved = await renameProductGroupTo(from, n);
@@ -467,13 +491,13 @@ export async function renameProductGroup(from: string, to: string) {
 }
 
 /** Removes a group: its products stay, just without a group. */
-export async function removeProductGroup(name: string) {
+async function removeProductGroupImpl(name: string) {
   await renameProductGroupTo(name, '');
   await updateSettings({ productGroups: state.settings.productGroups.filter((g) => !sameGroup(g, name)) });
 }
 
 /** Moves every product in `from` to `to`; returns how many moved. */
-async function renameProductGroupTo(from: string, to: string): Promise<number> {
+async function renameProductGroupToImpl(from: string, to: string): Promise<number> {
   const now = Date.now();
   const changed = state.products.filter((p) => sameGroup(p.group, from)).map((p) => ({ ...p, group: to, updatedAt: bump(p, now) }));
   if (!changed.length) return 0;
@@ -491,7 +515,7 @@ export type PriceField = 'price' | 'cost';
  * Sets new prices (or costs) for many products in one transaction. Returns the old values,
  * so the caller can offer "Geri al". Only the selling price moves priceUpdatedAt.
  */
-export async function setPrices(prices: Map<string, Kurus | null>, field: PriceField = 'price'): Promise<Map<string, Kurus | null>> {
+async function setPricesImpl(prices: Map<string, Kurus | null>, field: PriceField = 'price'): Promise<Map<string, Kurus | null>> {
   const now = Date.now();
   const before = new Map<string, Kurus | null>();
   const changed: Product[] = [];
@@ -513,7 +537,7 @@ export async function setPrices(prices: Map<string, Kurus | null>, field: PriceF
 }
 
 /** Adds and updates many records at once (Excel import). */
-export async function upsertMany(data: { products?: Product[]; parties?: Party[]; entries?: Entry[]; stockCounts?: StockCount[] }) {
+async function upsertManyImpl(data: { products?: Product[]; parties?: Party[]; entries?: Entry[]; stockCounts?: StockCount[] }) {
   const patch: Partial<State> = {};
   if (data.products?.length) {
     await db.putMany('products', data.products);
@@ -534,7 +558,7 @@ export async function upsertMany(data: { products?: Product[]; parties?: Party[]
   set(patch);
 }
 
-export async function saveAccount(name: string, note = '', id?: string): Promise<Account> {
+async function saveAccountImpl(name: string, note = '', id?: string): Promise<Account> {
   const existing = id ? state.accounts.find((a) => a.id === id) : undefined;
   const a = stamp({ ...(existing ?? {}), name: name.trim(), note: note.trim(), deletedAt: null }, state.accounts) as Account;
   set({ accounts: upsert(state.accounts, a) });
@@ -543,7 +567,7 @@ export async function saveAccount(name: string, note = '', id?: string): Promise
 }
 
 /** Removes an account from the pickers. Its past entries keep pointing at it and still count. */
-export async function setAccountDeleted(id: string, deleted: boolean) {
+async function setAccountDeletedImpl(id: string, deleted: boolean) {
   const a = state.accounts.find((x) => x.id === id);
   if (!a) return;
   const next = { ...a, deletedAt: deleted ? Date.now() : null, updatedAt: bump(a) };
@@ -553,14 +577,14 @@ export async function setAccountDeleted(id: string, deleted: boolean) {
 
 export type ChequeDraft = Omit<Cheque, 'id' | 'createdAt' | 'updatedAt' | 'deletedAt'> & Partial<Pick<Cheque, 'id' | 'createdAt'>>;
 
-export async function saveCheque(draft: ChequeDraft): Promise<Cheque> {
+async function saveChequeImpl(draft: ChequeDraft): Promise<Cheque> {
   const c = stamp({ deletedAt: null, ...draft }, state.cheques) as Cheque;
   set({ cheques: upsert(state.cheques, c) });
   await db.putRecord('cheques', c);
   return c;
 }
 
-export async function setChequeDeleted(id: string, deleted: boolean) {
+async function setChequeDeletedImpl(id: string, deleted: boolean) {
   const c = state.cheques.find((x) => x.id === id);
   if (!c) return;
   const next = { ...c, deletedAt: deleted ? Date.now() : null, updatedAt: bump(c) };
@@ -573,7 +597,7 @@ export async function setChequeDeleted(id: string, deleted: boolean) {
  * as a collection/payment against the person (or as plain income/expense when no person is linked).
  * Returning it to "bekliyor" cancels the entry that settling created.
  */
-export async function setChequeStatus(id: string, status: ChequeStatus, book: boolean, on = state.today) {
+async function setChequeStatusImpl(id: string, status: ChequeStatus, book: boolean, on = state.today) {
   const c = state.cheques.find((x) => x.id === id);
   if (!c) return;
   for (const e of state.entries.filter((x) => x.chequeId === id && isActive(x))) await cancelEntry(e.id);
@@ -598,7 +622,7 @@ export async function setChequeStatus(id: string, status: ChequeStatus, book: bo
   }
 }
 
-export async function saveCategory(name: string, kind: CategoryKind, id?: string): Promise<Category> {
+async function saveCategoryImpl(name: string, kind: CategoryKind, id?: string): Promise<Category> {
   const existing = id ? state.categories.find((c) => c.id === id) : undefined;
   const c = stamp({ ...(existing ?? {}), name, kind, deletedAt: null }, state.categories) as Category;
   set({ categories: upsert(state.categories, c) });
@@ -606,7 +630,7 @@ export async function saveCategory(name: string, kind: CategoryKind, id?: string
   return c;
 }
 
-export async function removeCategory(id: string) {
+async function removeCategoryImpl(id: string) {
   const c = state.categories.find((x) => x.id === id);
   if (!c) return;
   const next = { ...c, deletedAt: Date.now(), updatedAt: bump(c) };
@@ -614,11 +638,27 @@ export async function removeCategory(id: string) {
   await db.putRecord('categories', next);
 }
 
-export async function updateSettings(patch: Partial<Settings>) {
-  const shared = isCloudOn() && SHARED_SETTINGS_KEYS.some((k) => k in patch);
-  const stamped = shared ? { ...patch, sharedUpdatedAt: nextStamp(state.settings.sharedUpdatedAt, Date.now()) } : patch;
+async function updateSettingsImpl(patch: Partial<Settings>) {
+  const cloud = isCloudOn();
+  const touched = SHARED_SETTINGS_KEYS.filter((k) => k in patch);
+  const shared = cloud && touched.length > 0;
+  const stamp = touched.length > 0 ? nextStamp(state.settings.sharedUpdatedAt, Date.now()) : undefined;
+  const touchedStamps: Record<string, number> = {};
+  if (stamp !== undefined) for (const k of touched) touchedStamps[k] = stamp;
+  const stamped: Partial<Settings> = {
+    ...patch,
+    ...(stamp !== undefined ? { sharedStamps: touchedStamps, ...(shared ? { sharedUpdatedAt: stamp } : {}) } : {}),
+  };
   // Optimistic for the screen; the database copy is re-read and patched, so a sync's changes to other keys survive.
-  set({ settings: { ...state.settings, ...stamped } });
+  set({
+    settings: {
+      ...state.settings,
+      ...patch,
+      ...(stamp !== undefined
+        ? { sharedStamps: { ...(state.settings.sharedStamps ?? {}), ...touchedStamps }, ...(shared ? { sharedUpdatedAt: stamp } : {}) }
+        : {}),
+    },
+  });
   const saved = await db.patchSettings(stamped, shared, state.settings);
   set({ settings: { ...DEFAULT_SETTINGS, ...saved, shop: { ...EMPTY_SHOP, ...(saved.shop ?? {}) } } });
 }
@@ -637,7 +677,7 @@ export function snapshot(): LedgerData {
 }
 
 /** Replaces everything on the phone with `data`. Keeps this phone's PIN, text size and theme. */
-export async function replaceData(data: LedgerData, businessName?: string, shop?: ShopInfo) {
+async function replaceDataImpl(data: LedgerData, businessName?: string, shop?: ShopInfo) {
   if (isCloudOn()) throw new Error(CLOUD_GUARD);
   const settings: Settings = {
     ...state.settings,
@@ -649,7 +689,7 @@ export async function replaceData(data: LedgerData, businessName?: string, shop?
   set({ ...data, settings });
 }
 
-export async function addData(data: Partial<LedgerData>) {
+async function addDataImpl(data: Partial<LedgerData>) {
   const patch: Partial<State> = {};
   if (data.entries?.length) {
     await db.putMany('entries', data.entries);
@@ -675,7 +715,7 @@ export async function addData(data: Partial<LedgerData>) {
 }
 
 /** Removes example data for good (it was never his). Real records are untouched. */
-export async function removeDemo() {
+async function removeDemoImpl() {
   if (isCloudOn()) {
     // Marked deleted, not erased, so the other phones of the shop lose them too.
     const now = Date.now();
@@ -700,7 +740,7 @@ export async function removeDemo() {
   });
 }
 
-export async function wipeEverything() {
+async function wipeEverythingImpl() {
   if (isCloudOn()) throw new Error(CLOUD_GUARD);
   const categories = defaultCategories();
   const settings: Settings = { ...DEFAULT_SETTINGS, textSize: state.settings.textSize, theme: state.settings.theme };
@@ -708,3 +748,39 @@ export async function wipeEverything() {
   await db.replaceAll(empty, settings);
   set({ ...empty, settings });
 }
+
+/* All database writes run through tracked(), so reload() waits for them instead of reading an older snapshot. */
+const setEntryDeleted = wrapped(setEntryDeletedImpl);
+const renameProductGroupTo = wrapped(renameProductGroupToImpl);
+
+export const init = wrapped(initImpl);
+export const saveEntry = wrapped(saveEntryImpl);
+export const saveParty = wrapped(savePartyImpl);
+export const saveOpeningBalance = wrapped(saveOpeningBalanceImpl);
+export const setPartyDeleted = wrapped(setPartyDeletedImpl);
+export const saveProduct = wrapped(saveProductImpl);
+export const setProductDeleted = wrapped(setProductDeletedImpl);
+export const saveStockCount = wrapped(saveStockCountImpl);
+export const setStockCountDeleted = wrapped(setStockCountDeletedImpl);
+export const saveHandwritten = wrapped(saveHandwrittenImpl);
+export const setHandwrittenDeleted = wrapped(setHandwrittenDeletedImpl);
+export const bookHandwritten = wrapped(bookHandwrittenImpl);
+export const markHandwrittenChecked = wrapped(markHandwrittenCheckedImpl);
+export const applyCostChanges = wrapped(applyCostChangesImpl);
+export const addProductGroup = wrapped(addProductGroupImpl);
+export const renameProductGroup = wrapped(renameProductGroupImpl);
+export const removeProductGroup = wrapped(removeProductGroupImpl);
+export const setPrices = wrapped(setPricesImpl);
+export const upsertMany = wrapped(upsertManyImpl);
+export const saveAccount = wrapped(saveAccountImpl);
+export const setAccountDeleted = wrapped(setAccountDeletedImpl);
+export const saveCheque = wrapped(saveChequeImpl);
+export const setChequeDeleted = wrapped(setChequeDeletedImpl);
+export const setChequeStatus = wrapped(setChequeStatusImpl);
+export const saveCategory = wrapped(saveCategoryImpl);
+export const removeCategory = wrapped(removeCategoryImpl);
+export const updateSettings = wrapped(updateSettingsImpl);
+export const replaceData = wrapped(replaceDataImpl);
+export const addData = wrapped(addDataImpl);
+export const removeDemo = wrapped(removeDemoImpl);
+export const wipeEverything = wrapped(wipeEverythingImpl);

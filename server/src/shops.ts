@@ -35,11 +35,26 @@ function addDevice(env: Env, shopId: string, user: GoogleUser, label: string, no
   return { deviceId, token, stmt };
 }
 
+async function memberShops(env: Env, googleSub: string) {
+  const { results } = await env.DB.prepare(
+    `SELECT s.id, s.created_at AS createdAt,
+            (SELECT count(*) FROM devices d WHERE d.shop_id = s.id AND d.revoked_at IS NULL) AS devices
+       FROM members m JOIN shops s ON s.id = m.shop_id
+      WHERE m.google_sub = ?
+      ORDER BY s.created_at DESC, s.id`,
+  )
+    .bind(googleSub)
+    .all<{ id: string; createdAt: number; devices: number }>();
+  return results;
+}
+
 export const createShop: Handler = async (req, env, deps) => {
   const user = await googleUser(req, env, deps.jwks);
   if (!user) return fail(401, 'unauthorized');
   const label = cleanLabel((await readBody(req))?.label);
   if (label === null) return fail(400, 'bad_request');
+  const existing = await memberShops(env, user.sub);
+  if (existing.length > 0) return json({ error: 'already_member', shops: existing }, 409);
   const now = deps.now();
   const shopId = crypto.randomUUID();
   const dev = addDevice(env, shopId, user, label, now);
@@ -169,15 +184,7 @@ export const recoverShop: Handler = async (req, env, deps) => {
   const wanted = body?.shopId ?? null;
   if (label === null || (wanted !== null && typeof wanted !== 'string')) return fail(400, 'bad_request');
 
-  const { results } = await env.DB.prepare(
-    `SELECT s.id, s.created_at AS createdAt,
-            (SELECT count(*) FROM devices d WHERE d.shop_id = s.id AND d.revoked_at IS NULL) AS devices
-       FROM members m JOIN shops s ON s.id = m.shop_id
-      WHERE m.google_sub = ?
-      ORDER BY s.created_at DESC, s.id`,
-  )
-    .bind(user.sub)
-    .all<{ id: string; createdAt: number; devices: number }>();
+  const results = await memberShops(env, user.sub);
   if (wanted === null && results.length > 1) return json({ error: 'choose_shop', shops: results }, 409);
   const shop = wanted === null ? results[0] : results.find((r) => r.id === wanted);
   if (!shop) return fail(404, 'not_found');

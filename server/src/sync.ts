@@ -32,6 +32,74 @@ const DELTA_SQL = `coalesce((
 
 const utf8 = new TextEncoder();
 
+function isObject(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+function finiteNumber(v: unknown): number | undefined {
+  return typeof v === 'number' && Number.isFinite(v) ? v : undefined;
+}
+
+/**
+ * Shared shop settings change key by key (theme on one phone, shop name on another). Each key carries its own
+ * stamp in `_stamps`; a missing stamp falls back to the record's updatedAt, which is how older app versions work.
+ * Returns null when the incoming record is not mergeable JSON.
+ */
+function mergeShopData(
+  existingData: string,
+  existingUpdatedAt: number,
+  incomingData: string,
+  incomingUpdatedAt: number,
+): { data: string; updatedAt: number } | null {
+  let existing: unknown;
+  let incoming: unknown;
+  try {
+    existing = JSON.parse(existingData);
+    incoming = JSON.parse(incomingData);
+  } catch {
+    return null;
+  }
+  if (!isObject(existing) || !isObject(incoming)) return null;
+
+  const existingStampsRaw = isObject(existing._stamps) ? existing._stamps : null;
+  const incomingStampsRaw = isObject(incoming._stamps) ? incoming._stamps : null;
+  const existingKeys = Object.keys(existing).filter((k) => k !== '_stamps');
+  const incomingKeys = Object.keys(incoming).filter((k) => k !== '_stamps');
+  const stamps: Record<string, number> = {};
+  const merged: Record<string, unknown> = {};
+  let changed = false;
+  let lastMergedKey: string | null = null;
+
+  for (const k of existingKeys) {
+    merged[k] = existing[k];
+    lastMergedKey = k;
+    const stamp = finiteNumber(existingStampsRaw?.[k]) ?? existingUpdatedAt;
+    stamps[k] = stamp;
+  }
+  for (const k of incomingKeys) {
+    const incomingStamp = finiteNumber(incomingStampsRaw?.[k]) ?? incomingUpdatedAt;
+    const hadKey = Object.prototype.hasOwnProperty.call(existing, k) && k !== '_stamps';
+    const existingStamp = hadKey ? (finiteNumber(existingStampsRaw?.[k]) ?? existingUpdatedAt) : -Infinity;
+    if (!hadKey || incomingStamp > existingStamp) {
+      merged[k] = incoming[k];
+      stamps[k] = incomingStamp;
+      changed = true;
+      lastMergedKey = k;
+    }
+  }
+  if (!changed) return { data: existingData, updatedAt: incomingUpdatedAt };
+  if (lastMergedKey === null) return null;
+  // Preserve key order so an unchanged round-trip has identical JSON, while always placing `_stamps` last.
+  const orderedStamps: Record<string, number> = {};
+  for (const k of Object.keys(merged)) orderedStamps[k] = stamps[k] ?? existingUpdatedAt;
+  merged._stamps = orderedStamps;
+  return {
+    data: JSON.stringify(merged),
+    // A key can be newer than another phone's whole record; make this write win the generic `>` upsert.
+    updatedAt: Math.max(incomingUpdatedAt, existingUpdatedAt + 1),
+  };
+}
+
 function isWireRecord(r: unknown): r is WireRecord {
   if (typeof r !== 'object' || r === null) return false;
   const o = r as Record<string, unknown>;
@@ -70,6 +138,21 @@ export const push: Handler = async (req, env, deps, _params, waiter) => {
     else ok.push({ store: r.store, id: r.id, data: r.data, updatedAt: Math.min(r.updatedAt, maxTime), deleted: r.deleted ? 1 : 0 });
   }
   if (ok.length === 0) return json({ accepted: 0, rejected });
+  const settings = ok.find((r) => r.store === 'shop' && r.id === 'settings');
+  if (settings) {
+    const prev = await env.DB.prepare(
+      "SELECT data, updated_at FROM records WHERE shop_id = ? AND store = 'shop' AND id = 'settings'",
+    )
+      .bind(ctx.shopId)
+      .first<{ data: string; updated_at: number }>();
+    if (prev) {
+      const merged = mergeShopData(prev.data, prev.updated_at, settings.data, settings.updatedAt);
+      if (merged) {
+        settings.data = merged.data;
+        settings.updatedAt = merged.updatedAt;
+      }
+    }
+  }
   const okJson = JSON.stringify(ok);
 
   // Quota: refuse a push that would grow the shop past SHOP_QUOTA_BYTES. Shrinking pushes always pass.

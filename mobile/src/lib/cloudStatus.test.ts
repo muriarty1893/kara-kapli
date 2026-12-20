@@ -3,7 +3,7 @@ import type { CloudStatus } from './cloudCore';
 import { cloudStatusLines, isCloudStale } from './cloudStatus';
 
 const NOW = 1_000_000_000_000;
-const base: CloudStatus = { state: 'idle', lastSyncAt: NOW - 120_000, pending: 0, oversize: 0, message: null, enrolledAt: NOW - 10 * 86_400_000 };
+const base: CloudStatus = { state: 'idle', lastSyncAt: NOW - 120_000, pending: 0, oversize: 0, message: null, enrolledAt: NOW - 10 * 86_400_000, shopId: 'shop1' };
 const st = (o: Partial<CloudStatus>): CloudStatus => ({ ...base, ...o });
 
 describe('cloudStatusLines', () => {

@@ -63,6 +63,18 @@ describe('shops', () => {
     expect(await r.json()).toEqual({ error: 'unauthorized' });
   });
 
+  it('a Google account already in a shop cannot create another by accident', async () => {
+    const a = await createShop('g1');
+    const r = await call('POST', '/v1/shops', await googleToken({ sub: 'g1', name: 'N-g1', email: 'g1@x.y' }), { label: 'Tel 2' });
+    expect(r.status).toBe(409);
+    expect(await r.json()).toEqual({
+      error: 'already_member',
+      shops: [{ id: a.shopId, createdAt: TEST_NOW, devices: 1 }],
+    });
+    const n = await env.DB.prepare('SELECT count(*) AS n FROM shops').first<{ n: number }>();
+    expect(n!.n).toBe(1);
+  });
+
   it('oversize label is trimmed to 60 characters', async () => {
     const c = await createShop('g1', '  ' + 'a'.repeat(100));
     const { devices: list } = await devices(c.token);

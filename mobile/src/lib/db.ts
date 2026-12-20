@@ -1,6 +1,6 @@
 import * as SQLite from 'expo-sqlite';
 import { createMutex } from './mutex';
-import { mergeShopSettings, sameShopRecord, SHOP_RECORD_ID, shopSettingsWire, takeRemote, toWire } from './sync';
+import { MAX_RECORD_BYTES, mergeShopSettings, nextStamp, sameShopRecord, SHARED_SETTINGS_KEYS, SHOP_RECORD_ID, shopSettingsWire, takeRemote, toWire } from './sync';
 import type { SyncPort, WireRecord } from './sync';
 import type { Account, Category, Cheque, Entry, HandwrittenReceipt, LedgerData, Party, Product, Settings, StockCount } from './types';
 
@@ -124,7 +124,35 @@ async function readSettings(d: SQLite.SQLiteDatabase): Promise<Settings | null> 
 export async function patchSettings(patch: Partial<Settings>, shared = false, fallback?: Settings): Promise<Settings> {
   const d = await db();
   const merged = await lock(async () => {
-    const next = { ...((await readSettings(d)) ?? fallback ?? ({} as Settings)), ...patch };
+    const cur = (await readSettings(d)) ?? fallback ?? ({} as Settings);
+    const next = { ...cur, ...patch };
+    if (patch.sharedStamps) {
+      const stamps: Record<string, number> = {};
+      for (const k of SHARED_SETTINGS_KEYS) {
+        if ((cur as unknown as Record<string, unknown>)[k] === undefined) continue;
+        const own = cur.sharedStamps?.[k];
+        const stamp = typeof own === 'number' && Number.isFinite(own) ? own : cur.sharedUpdatedAt;
+        if (typeof stamp === 'number' && Number.isFinite(stamp)) stamps[k] = stamp;
+      }
+      const touched = Object.keys(patch.sharedStamps);
+      let stamp: number;
+      if (shared) {
+        const wanted =
+          typeof patch.sharedUpdatedAt === 'number' && Number.isFinite(patch.sharedUpdatedAt) ? patch.sharedUpdatedAt : Date.now();
+        stamp =
+          typeof cur.sharedUpdatedAt === 'number' && Number.isFinite(cur.sharedUpdatedAt)
+            ? nextStamp(cur.sharedUpdatedAt, wanted)
+            : wanted;
+        next.sharedUpdatedAt = Math.max(wanted, cur.sharedUpdatedAt ?? stamp, stamp);
+      } else {
+        stamp = 0;
+        for (const k of touched) stamps[k] = patch.sharedStamps[k]!;
+      }
+      if (shared) for (const k of touched) stamps[k] = stamp;
+      next.sharedStamps = stamps;
+    } else if (shared && typeof patch.sharedUpdatedAt === 'number' && typeof cur.sharedUpdatedAt === 'number') {
+      next.sharedUpdatedAt = Math.max(patch.sharedUpdatedAt, cur.sharedUpdatedAt);
+    }
     await d.withTransactionAsync(async () => {
       await d.runAsync('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)', 'settings', JSON.stringify(next));
       if (shared) await d.runAsync('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)', 'shopDirty', '1');
@@ -149,15 +177,16 @@ export async function setMeta(key: string, value: string | null) {
   });
 }
 
-/** Marks every record, and the shop settings, for sending (first sync after turning cloud on). */
-export async function markAllDirty() {
+/** Marks every record for sending; with `includeShared` also stamps and marks the shop's shared settings. */
+export async function markAllDirty(includeShared = true) {
   const d = await db();
   await lock(() =>
     d.withTransactionAsync(async () => {
       await d.runAsync('UPDATE records SET dirty = 1');
+      if (!includeShared) return;
       const cur = await readSettings(d);
       if (cur) {
-        await d.runAsync('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)', 'settings', JSON.stringify({ ...cur, sharedUpdatedAt: Date.now() }));
+        await d.runAsync('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)', 'settings', JSON.stringify({ ...cur, sharedUpdatedAt: Date.now(), sharedStamps: undefined }));
         await d.runAsync('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)', 'shopDirty', '1');
       }
     }),
@@ -183,7 +212,11 @@ export function syncPort(): SyncPort {
   return {
     async getDirty() {
       const d = await db();
-      const rows = await d.getAllAsync<{ store: RecordStore; data: string }>('SELECT store, data FROM records WHERE dirty = 1');
+      const rows = await d.getAllAsync<{ store: RecordStore; data: string }>(
+        'SELECT store, data FROM records WHERE dirty = 1 OR (store = ? AND LENGTH(CAST(data AS BLOB)) > ?)',
+        'handwritten',
+        MAX_RECORD_BYTES,
+      );
       const out: WireRecord[] = [];
       for (const r of rows) {
         const w = toWire(r.store, JSON.parse(r.data));
@@ -234,10 +267,11 @@ export function syncPort(): SyncPort {
               const known = local.sharedUpdatedAt;
               const dirty = ((await d.getFirstAsync<{ value: string }>('SELECT value FROM meta WHERE key = ?', 'shopDirty'))?.value ?? '') === '1';
               if (!takeRemote(known == null ? undefined : { updatedAt: known, dirty }, w)) continue;
-              const merged = mergeShopSettings({ ...local, sharedUpdatedAt: undefined }, w);
+              const base = dirty ? local : { ...local, sharedUpdatedAt: undefined, sharedStamps: undefined };
+              const merged = mergeShopSettings(base, w);
               if (!merged) continue;
               await d.runAsync('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)', 'settings', JSON.stringify(merged));
-              await d.runAsync('DELETE FROM meta WHERE key = ?', 'shopDirty');
+              if (!dirty) await d.runAsync('DELETE FROM meta WHERE key = ?', 'shopDirty');
               n++;
               continue;
             }

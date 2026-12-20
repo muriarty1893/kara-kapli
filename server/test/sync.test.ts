@@ -176,6 +176,58 @@ describe('sync', () => {
   it('empty push is fine', async () => {
     expect((await push('tokA', [])).body).toEqual({ accepted: 0, rejected: [] });
   });
+
+  it('shared settings merge different keys from concurrent phones', async () => {
+    const settings = (data: Record<string, unknown>, updatedAt: number): Rec => ({
+      store: 'shop',
+      id: 'settings',
+      data: JSON.stringify({ ...data, _stamps: data._stamps }),
+      updatedAt,
+      deleted: false,
+    });
+    await push('tokA', [
+      settings({ businessName: 'Eski', theme: 'sistem', _stamps: { businessName: 50, theme: 50 } }, 50),
+    ]);
+    const a = await push('tokA', [
+      settings({ businessName: 'Eski', theme: 'koyu', _stamps: { businessName: 50, theme: 200 } }, 200),
+    ]);
+    expect(a.body.accepted).toBe(1);
+    await seedDevice(e, { token: 'tokA2', shopId: 'A', deviceId: 'dA2' });
+    // B edited only the name, offline, with an older overall timestamp.
+    const b = await push('tokA2', [
+      settings({ businessName: 'Yeni', theme: 'sistem', _stamps: { businessName: 100, theme: 50 } }, 100),
+    ]);
+    expect(b.body.accepted).toBe(1);
+    const r = await pull('tokA');
+    const row = r.records.find((x) => x.store === 'shop' && x.id === 'settings')!;
+    const data = JSON.parse(row.data);
+    expect(data.businessName).toBe('Yeni');
+    expect(data.theme).toBe('koyu');
+    expect(data._stamps).toEqual({ businessName: 100, theme: 200 });
+    expect(row.updatedAt).toBe(201); // forced past A's row so every phone pulls the merged record
+  });
+
+  it('shared settings keep existing keys missing from an older client push', async () => {
+    const put = (data: Record<string, unknown>, updatedAt: number) =>
+      push('tokA', [{ store: 'shop', id: 'settings', data: JSON.stringify(data), updatedAt, deleted: false }]);
+    await put({ businessName: 'Eski', theme: 'koyu', _stamps: { businessName: 100, theme: 150 } }, 150);
+    const p = await put({ businessName: 'Yeni' }, 200); // old app: no _stamps and no theme
+    expect(p.body.accepted).toBe(1);
+    const row = (await pull('tokA')).records.find((x) => x.store === 'shop' && x.id === 'settings')!;
+    const data = JSON.parse(row.data);
+    expect(data.businessName).toBe('Yeni');
+    expect(data.theme).toBe('koyu');
+  });
+
+  it('shared settings do not let a stale key overwrite a newer one', async () => {
+    const put = (data: Record<string, unknown>, updatedAt: number) =>
+      push('tokA', [{ store: 'shop', id: 'settings', data: JSON.stringify(data), updatedAt, deleted: false }]);
+    await put({ businessName: 'Yeni', _stamps: { businessName: 200 } }, 200);
+    const p = await put({ businessName: 'Eski', _stamps: { businessName: 100 } }, 100);
+    expect(p.body.accepted).toBe(0);
+    const row = (await pull('tokA')).records.find((x) => x.store === 'shop' && x.id === 'settings')!;
+    expect(JSON.parse(row.data).businessName).toBe('Yeni');
+  });
 });
 
 describe('storage quota', () => {
