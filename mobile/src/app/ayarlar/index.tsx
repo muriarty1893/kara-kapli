@@ -15,7 +15,6 @@ import { installUpdate, refreshUpdate, useAvailableUpdate } from '../../ui/Updat
 import { currentBuild, currentVersion } from '../../lib/update';
 import { cloudStatusLines } from '../../lib/cloudStatus';
 import { Screen } from '../../ui/shell';
-import { OPENUI_READY_COUNT } from '../../ui/openui';
 import { space, useTheme } from '../../ui/theme';
 
 const DAY = 86_400_000;
@@ -95,18 +94,6 @@ export default function SettingsScreen() {
             ]}
           />
         </Field>
-      </Section>
-
-      <Section title="Tasarım laboratuvarı">
-        <List>
-          <Row
-            onPress={() => router.push('/openui')}
-            leading={<Disc icon="flask-outline" tone="cobalt" />}
-            title="Canlı katalog"
-            sub={`OpenUI fikirleri · ${OPENUI_READY_COUNT} canlı deneme`}
-            chevron
-          />
-        </List>
       </Section>
 
       <Section title="Bulut yedek">
